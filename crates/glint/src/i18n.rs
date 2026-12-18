@@ -403,6 +403,8 @@ strings! {
     Equalizer => "Equaliser", "Эквалайзер";
     EqEnabled => "Enable equaliser", "Включить эквалайзер";
     EqReset => "Reset", "Сбросить";
+    LoudnessNormalization => "Loudness normalisation", "Выравнивание громкости";
+    LoudnessNormalizationNote => "Brings tracks to -14 LUFS and keeps peaks at or below -1 dBTP", "Приводит треки к -14 LUFS и не даёт пикам превысить -1 dBTP";
     TrayIcon => "Tray icon", "Значок в трее";
     CloseToTray => "Close to tray", "Закрывать в трей";
     TrayShow => "Open Glint", "Открыть Glint";

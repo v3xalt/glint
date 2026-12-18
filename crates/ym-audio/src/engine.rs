@@ -1,7 +1,7 @@
 //! The engine: a thread that owns the output device (the OS audio stream cannot leave the thread
 //! that opened it), builds decoders on request and reports what happened.
 //!
-//! Pause, seek, volume and EQ do not go through the thread at all — they flip atomics the audio
+//! Pause, seek, volume, EQ and loudness normalisation do not go through the thread at all — they flip atomics the audio
 //! callback reads — so they take effect within a few milliseconds and never block the UI.
 
 #[cfg(target_os = "android")]
@@ -202,6 +202,10 @@ impl Engine {
 
     pub fn eq(&self) -> EqSettings {
         self.shared.eq.get()
+    }
+
+    pub fn set_loudness_normalization(&self, on: bool) {
+        self.shared.normalize.store(on, Ordering::Relaxed);
     }
 
     pub fn state(&self) -> PlaybackState {

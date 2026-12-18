@@ -1,4 +1,4 @@
-//! Sound (quality, FckCensor, autoplay, collapsible 10-band equalizer) and Player (Now Playing
+//! Sound (quality, loudness normalisation, FckCensor, autoplay, collapsible 10-band equalizer) and Player (Now Playing
 //! layout, backdrop, lyrics, and Mini Player) pages of Settings.
 
 use rune::{Cursor, Drag, El, Tx, col, el, icon, row};
@@ -31,6 +31,7 @@ pub(super) fn sound(s: &State, k: &rune_kit::Kit) -> Vec<El> {
         move |s, i| s.set_quality(qs[i]),
     );
     let censor = toggle(k, s.settings.fkcensor, S::FckCensor.get(lang), |s| s.set_fkcensor(!s.settings.fkcensor));
+    let normalize = toggle(k, s.settings.loudness_normalization, S::LoudnessNormalization.get(lang), |s| s.set_loudness_normalization(!s.settings.loudness_normalization));
     let launch = toggle(k, s.settings.play_on_launch, S::PlayOnLaunch.get(lang), |s| {
         s.settings.play_on_launch = !s.settings.play_on_launch;
         s.mark_settings_dirty();
@@ -41,6 +42,7 @@ pub(super) fn sound(s: &State, k: &rune_kit::Kit) -> Vec<El> {
             kit::is_mobile().then(|| S::SetSound.get(lang)),
             vec![
                 item_responsive(S::Quality.get(lang), None, q),
+                item(S::LoudnessNormalization.get(lang), Some(S::LoudnessNormalizationNote.get(lang)), normalize),
                 item(S::FckCensor.get(lang), Some(S::FckCensorNote.get(lang)), censor),
                 item(S::PlayOnLaunch.get(lang), None, launch),
             ],

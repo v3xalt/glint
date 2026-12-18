@@ -409,6 +409,7 @@ fn entries(s: &State) -> Vec<Entry> {
     v.extend([
         page(SetTab::Sound),
         set(SetTab::Sound, S::Quality, None),
+        set(SetTab::Sound, S::LoudnessNormalization, Some(S::LoudnessNormalizationNote)),
         set(SetTab::Sound, S::FckCensor, Some(S::FckCensorNote)),
         set(SetTab::Sound, S::PlayOnLaunch, None),
         set(SetTab::Sound, S::EqEnabled, Some(S::Equalizer)),

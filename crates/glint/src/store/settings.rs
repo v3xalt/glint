@@ -212,6 +212,8 @@ pub struct Settings {
     pub eq_enabled: bool,
     pub eq_preamp: f32,
     pub eq_gains: [f32; 10],
+    /// Adjust each track to the same loudness, within true-peak limits.
+    pub loudness_normalization: bool,
     pub wave: String,
     /// Each wave's own knobs, where they differ from what the wave is (`WaveTune::of`).
     pub wave_tunes: std::collections::BTreeMap<String, WaveTune>,
@@ -291,6 +293,7 @@ impl Default for Settings {
             eq_enabled: false,
             eq_preamp: 0.0,
             eq_gains: [0.0; 10],
+            loudness_normalization: false,
             wave: "onyourwave".into(),
             wave_tunes: std::collections::BTreeMap::new(),
             wave_look: WaveLook::default(),

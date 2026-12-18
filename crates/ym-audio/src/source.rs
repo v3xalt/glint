@@ -1,6 +1,6 @@
 //! What the mixer actually plays: a decoded track fed by a small bounded decode-ahead thread,
 //! wrapped with the equaliser, the analysis tap and click-free envelopes for pause, seek, stop,
-//! buffering and volume — plus a one-slot queue so the next track follows without a gap.
+//! buffering, volume and loudness normalisation — plus a one-slot queue so the next track follows without a gap.
 //!
 //! The audio callback thread never blocks on network or disk I/O and never allocates on steady
 //! playback. Control comes in through atomics ([`Shared`], [`SourceCtl`]), polled every few frames.
@@ -19,6 +19,7 @@ use rodio::{ChannelCount, Decoder, SampleRate, Source};
 
 use crate::analyzer::{TAP_BLOCK, TapShared};
 use crate::eq::{EqFilter, EqShared};
+use crate::loudness::{TrackLoudness, normalization_gain};
 use crate::stream::{StreamHandle, StreamReader};
 use crate::{AudioError, LoadHint};
 
@@ -45,6 +46,8 @@ pub(crate) struct Shared {
     pub paused: AtomicBool,
     /// `f32` bits: the target gain.
     pub volume: AtomicU32,
+    /// Whether track loudness normalisation is on.
+    pub normalize: AtomicBool,
     /// Pending seek in microseconds, or [`NO_SEEK`].
     pub seek_us: AtomicU64,
     /// Position in the current track, published by the audio thread.
@@ -62,6 +65,7 @@ impl Default for Shared {
         Shared {
             paused: AtomicBool::new(false),
             volume: AtomicU32::new(1f32.to_bits()),
+            normalize: AtomicBool::new(false),
             seek_us: AtomicU64::new(NO_SEEK),
             pos_us: AtomicU64::new(0),
             dur_us: AtomicU64::new(0),
@@ -444,6 +448,8 @@ pub(crate) struct Track {
     pub channels: usize,
     pub rate: u32,
     pub duration: Option<Duration>,
+    /// Loudness reported by the service, used when normalisation is on.
+    loudness: Option<TrackLoudness>,
     eq: EqFilter,
     /// Held so dropping `Track` cancels any underlying progressive stream immediately.
     audio: AudioData,
@@ -459,7 +465,7 @@ impl Track {
             Some(clamped)
         };
         let ahead = DecodeAhead::spawn(dec, channels, start)?;
-        Ok(Track { token, ahead, channels, rate, duration, eq: EqFilter::new(channels, rate), audio })
+        Ok(Track { token, ahead, channels, rate, duration, loudness: hint.loudness, eq: EqFilter::new(channels, rate), audio })
     }
 
     pub fn open_sync(_token: u64, audio: AudioData, hint: &LoadHint) -> Result<SyncTrack, AudioError> {
@@ -515,7 +521,7 @@ pub(crate) struct Playback {
     fade_step: f32,
     gain: f32,
     gain_alpha: f32,
-    volume_target: f32,
+    gain_target: f32,
     stopping: bool,
     buffering: bool,
     pending_seek: Option<u64>,
@@ -536,6 +542,7 @@ impl Playback {
         let rate = track.rate as f32;
         shared.tap.set_rate(track.rate);
         let volume = f32::from_bits(shared.volume.load(Ordering::Relaxed));
+        let gain = volume * normalization_gain(shared.normalize.load(Ordering::Relaxed), track.loudness);
         let start = if start.is_zero() { Duration::ZERO } else { track.duration.map_or(start, |d| start.min(d.saturating_sub(Duration::from_millis(50)))) };
         let mut p = Playback {
             out_idx: track.channels,
@@ -547,9 +554,9 @@ impl Playback {
             fade: 0.0,
             fade_target: 1.0,
             fade_step: 1.0 / (fade_in_secs.max(FADE_SECS) * rate),
-            gain: volume,
+            gain,
             gain_alpha: 1.0 - (-1.0 / (VOLUME_SECS * rate)).exp(),
-            volume_target: volume,
+            gain_target: gain,
             stopping: false,
             buffering: false,
             pending_seek: None,
@@ -587,7 +594,9 @@ impl Playback {
 
     fn poll(&mut self) {
         self.cur.eq.refresh(&self.shared.eq);
-        self.volume_target = f32::from_bits(self.shared.volume.load(Ordering::Relaxed));
+        let volume = f32::from_bits(self.shared.volume.load(Ordering::Relaxed));
+        let normalize = self.shared.normalize.load(Ordering::Relaxed);
+        self.gain_target = volume * normalization_gain(normalize, self.cur.loudness);
         if self.ctl.stop.load(Ordering::Acquire) {
             self.stopping = true;
             let seconds = f32::from_bits(self.ctl.stop_fade_secs.load(Ordering::Acquire)).max(FADE_SECS);
@@ -624,6 +633,9 @@ impl Playback {
             Some(mut next) if next.channels == self.cur.channels && next.rate == self.cur.rate => {
                 next.eq.refresh(&self.shared.eq);
                 self.cur = next;
+                let volume = f32::from_bits(self.shared.volume.load(Ordering::Relaxed));
+                let normalize = self.shared.normalize.load(Ordering::Relaxed);
+                self.gain_target = volume * normalization_gain(normalize, self.cur.loudness);
                 self.base_us = 0;
                 self.frames = 0;
                 self.buffering = false;
@@ -728,7 +740,7 @@ impl Playback {
             self.tap_len = 0;
         }
 
-        self.gain += (self.volume_target - self.gain) * self.gain_alpha;
+        self.gain += (self.gain_target - self.gain) * self.gain_alpha;
         let f = self.fade;
         let gain = self.gain * f * f * (3.0 - 2.0 * f);
         for s in &mut self.frame[..ch] {

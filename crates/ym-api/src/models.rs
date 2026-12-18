@@ -161,6 +161,15 @@ pub struct LyricsInfo {
 }
 
 #[derive(Debug, Clone, Copy, Default, Deserialize, Serialize, PartialEq)]
+#[serde(default)]
+pub struct TrackR128 {
+    /// Integrated loudness in LUFS.
+    pub i: f32,
+    /// True peak in dBTP.
+    pub tp: f32,
+}
+
+#[derive(Debug, Clone, Copy, Default, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct TrackParameters {
     pub bpm: Option<f32>,
@@ -188,6 +197,8 @@ pub struct Track {
     pub lyrics_info: Option<LyricsInfo>,
     pub content_warning: Option<String>,
     pub track_parameters: Option<TrackParameters>,
+    #[serde(default)]
+    pub r128: Option<TrackR128>,
 }
 
 /// A track id without its :album suffix. The plain id and the track:album form name the same track.

@@ -557,6 +557,17 @@ impl State {
         self.palette_tpl = None;
     }
 
+    pub fn set_loudness_normalization(&mut self, on: bool) {
+        if self.settings.loudness_normalization == on {
+            return;
+        }
+        self.settings.loudness_normalization = on;
+        if let Some(e) = &self.player.engine {
+            e.set_loudness_normalization(on);
+        }
+        self.mark_settings_dirty();
+    }
+
     pub fn apply_eq(&mut self) {
         if let Some(e) = &self.player.engine {
             e.set_eq(&self.player.eq);

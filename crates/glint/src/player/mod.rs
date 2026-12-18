@@ -8,7 +8,7 @@ mod transport;
 use std::time::Duration;
 
 use ym_api::{Track, WaveEvent};
-use ym_audio::{Engine, Event, LoadHint};
+use ym_audio::{Engine, Event, LoadHint, TrackLoudness};
 
 use crate::app::{DownloadState, Source, State};
 use crate::i18n::S;
@@ -51,6 +51,14 @@ fn hint(ext: &str, duration_ms: Option<u64>) -> LoadHint {
     }
 }
 
+fn playback_hint(track: &Track, ext: &str, duration_ms: Option<u64>) -> LoadHint {
+    let h = hint(ext, duration_ms);
+    match track.r128 {
+        Some(r) => h.loudness(TrackLoudness { integrated_lufs: r.i, true_peak_dbtp: r.tp }),
+        None => h,
+    }
+}
+
 impl State {
     fn engine_ready(&mut self) -> bool {
         if self.headless || self.player.engine_failed {
@@ -85,6 +93,7 @@ impl State {
                 if let Some(engine) = engine {
                     engine.set_volume(taper(s.player.volume));
                     engine.set_eq(&s.player.eq);
+                    engine.set_loudness_normalization(s.settings.loudness_normalization);
                     if let Some(p) = s.player.pending_load.take()
                         && p.token == s.player.token
                     {
@@ -318,13 +327,14 @@ impl State {
                     }
                 }
                 let dur = self.current().and_then(|t| t.duration_ms);
+                let h = self.current().map_or_else(|| hint(a.ext, dur), |t| playback_hint(t, a.ext, dur));
                 let playing = self.player.playing;
                 if self.engine_ready()
                     && let Some(e) = &self.player.engine
                 {
-                    e.load(token, a.data.clone(), hint(a.ext, dur), playing, Duration::from_millis(start_ms));
+                    e.load(token, a.data.clone(), h, playing, Duration::from_millis(start_ms));
                 } else if self.player.engine_init {
-                    self.player.pending_load = Some(crate::app::PendingLoad { token, data: a.data.clone(), hint: hint(a.ext, dur), start: Duration::from_millis(start_ms) });
+                    self.player.pending_load = Some(crate::app::PendingLoad { token, data: a.data.clone(), hint: h, start: Duration::from_millis(start_ms) });
                 }
                 if self.settings.stage.waveform {
                     self.measure_waveform(a.data, a.ext, dur);
@@ -494,9 +504,10 @@ impl State {
             }
         }
         let dur = self.player.queue.get(index).and_then(|t| t.duration_ms);
+        let h = self.player.queue.get(index).map_or_else(|| hint(a.ext, dur), |t| playback_hint(t, a.ext, dur));
         if let Some(e) = &self.player.engine {
             self.player.next_stream_data = Some(a.data.clone());
-            e.enqueue(token, a.data, hint(a.ext, dur));
+            e.enqueue(token, a.data, h);
             self.player.next = Some((token, index));
             self.player.next_audio = Some(a.quality);
         }

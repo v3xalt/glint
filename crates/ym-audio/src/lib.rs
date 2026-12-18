@@ -20,6 +20,7 @@ mod cache;
 mod drive;
 mod engine;
 pub mod eq;
+mod loudness;
 mod source;
 mod stream;
 mod tone;
@@ -32,6 +33,7 @@ pub use cache::DiskCache;
 pub use drive::Drive;
 pub use engine::Engine;
 pub use eq::{BAND_HZ, BANDS, EqSettings, MAX_GAIN_DB, PRESETS};
+pub use loudness::{TrackLoudness, normalization_gain};
 pub use source::AudioData;
 pub use stream::{StreamBuf, StreamHandle, StreamWriter, set_stream_dir};
 pub use tone::{Tone, midi};
@@ -67,6 +69,8 @@ pub struct LoadHint {
     pub ext: Option<String>,
     /// Length from the track's metadata, for files whose header does not say (VBR MP3).
     pub duration: Option<Duration>,
+    /// Integrated loudness and true peak when the service sent them.
+    pub loudness: Option<TrackLoudness>,
 }
 
 impl LoadHint {
@@ -77,6 +81,11 @@ impl LoadHint {
 
     pub fn duration(mut self, duration: Duration) -> Self {
         self.duration = Some(duration);
+        self
+    }
+
+    pub fn loudness(mut self, loudness: TrackLoudness) -> Self {
+        self.loudness = Some(loudness);
         self
     }
 }
