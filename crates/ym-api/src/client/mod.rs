@@ -29,7 +29,7 @@ use reqwest::header::{ACCEPT_LANGUAGE, AUTHORIZATION, HeaderValue, USER_AGENT};
 use reqwest::{Method, RequestBuilder};
 use serde_json::Value;
 
-use crate::lrc::Lyrics;
+use crate::lrc::{Lyrics, LyricsProvider};
 use crate::lrcred;
 use crate::{Error, Result, cover};
 
@@ -70,6 +70,8 @@ pub(super) struct Inner {
     pub(super) mxm_token: Mutex<Option<(String, std::time::Instant)>>,
     /// Cooldown expiry for external lyrics providers that timed out or failed transport (e.g. without VPN).
     pub(super) blocked_until: Mutex<HashMap<&'static str, std::time::Instant>>,
+    /// Which lyrics sources to ask, in priority order. Empty means none.
+    pub(super) lyrics_providers: RwLock<Vec<LyricsProvider>>,
 }
 
 /// Cheap to clone; clones share the connection pool, the token and the language.
@@ -116,6 +118,7 @@ impl Client {
                 spicy_key: RwLock::new(spicy_key),
                 mxm_token: Mutex::new(None),
                 blocked_until: Mutex::new(HashMap::new()),
+                lyrics_providers: RwLock::new(LyricsProvider::DEFAULT_ORDER.to_vec()),
             }),
         })
     }
@@ -150,6 +153,17 @@ impl Client {
 
     pub fn lrcred_enabled(&self) -> bool {
         self.inner.lrcred_ua.read().unwrap_or_else(PoisonError::into_inner).is_some()
+    }
+
+    /// Sets which lyrics sources to ask and in what order. The first one that has lyrics of the
+    /// best available quality wins; sources missing from the list are not asked.
+    pub fn set_lyrics_providers(&self, providers: Vec<LyricsProvider>) {
+        *self.inner.lyrics_providers.write().unwrap_or_else(PoisonError::into_inner) = providers;
+    }
+
+    /// The lyrics sources that will be asked, in priority order.
+    pub fn lyrics_providers(&self) -> Vec<LyricsProvider> {
+        self.inner.lyrics_providers.read().unwrap_or_else(PoisonError::into_inner).clone()
     }
 
     pub(super) fn auth_header(&self) -> Option<HeaderValue> {

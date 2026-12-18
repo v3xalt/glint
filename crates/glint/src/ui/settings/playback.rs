@@ -71,7 +71,10 @@ pub(super) fn player(s: &State, k: &rune_kit::Kit) -> Vec<El> {
     screen.push(item(S::Effects.get(lang), None, stage_fx));
     screen.extend(backdrop_rows(s, k));
 
-    vec![group("set-screen", Some(S::SetPlayerScreen.get(lang)), screen, None), lyrics(s, k), mini_section(s, k)]
+    let mut out = vec![group("set-screen", Some(S::SetPlayerScreen.get(lang)), screen, None)];
+    out.extend(lyrics(s, k));
+    out.push(mini_section(s, k));
+    out
 }
 
 fn look_choice(s: &State, k: &rune_kit::Kit, i: usize, opts: [S; 3]) -> El {
@@ -151,7 +154,7 @@ pub(in crate::ui) fn level_w(key: &str, value: f32, lw: f32, set: impl Fn(&mut S
         .child(el().absolute((lw * v - 6.5).clamp(0.0, lw - 13.0), 4.5).w(13.0).h(13.0).radius(6.5).fill(ink))
 }
 
-pub(super) fn lyrics(s: &State, k: &rune_kit::Kit) -> El {
+pub(super) fn lyrics(s: &State, k: &rune_kit::Kit) -> Vec<El> {
     let lang = s.lang;
     let word_lyrics = toggle(k, s.settings.word_lyrics, S::WordLyrics.get(lang), |s| s.set_word_lyrics(!s.settings.word_lyrics));
     let font = s.settings.lyric_look.font;
@@ -163,7 +166,63 @@ pub(super) fn lyrics(s: &State, k: &rune_kit::Kit) -> El {
     for (j, (name, opts)) in menu::lyric_rows().into_iter().enumerate() {
         rows.push(item_responsive(name.get(lang), None, look_choice(s, k, 1 + j, opts)));
     }
-    group("set-lyrics", Some(S::SetLyrics.get(lang)), rows, None)
+    vec![group("set-lyrics", Some(S::SetLyrics.get(lang)), rows, None), lyrics_sources(s, k)]
+}
+
+fn provider_name(provider: ym_api::LyricsProvider, lang: Lang) -> &'static str {
+    let name = match provider {
+        ym_api::LyricsProvider::Yandex => S::ProviderYandex,
+        ym_api::LyricsProvider::LrcRed => S::ProviderLrcRed,
+        ym_api::LyricsProvider::SpicyLyrics => S::ProviderSpicyLyrics,
+        ym_api::LyricsProvider::Musixmatch => S::ProviderMusixmatch,
+        ym_api::LyricsProvider::Lrclib => S::ProviderLrclib,
+    };
+    name.get(lang)
+}
+
+fn change_lyrics_sources(s: &mut State) {
+    s.lyrics.for_track = None;
+    s.apply_lrc();
+    s.load_lyrics_for_current();
+    s.mark_settings_dirty();
+}
+
+fn lyrics_sources(s: &State, k: &rune_kit::Kit) -> El {
+    let lang = s.lang;
+    let count = s.settings.lyrics_providers.len();
+    let size = if kit::is_mobile() { 36.0 } else { 30.0 };
+    let mut rows = Vec::with_capacity(count);
+    for idx in 0..count {
+        let pref = s.settings.lyrics_providers[idx];
+        let name = provider_name(pref.provider, lang);
+        let enabled = toggle(k, pref.enabled, name, move |s| {
+            if let Some(p) = s.settings.lyrics_providers.get_mut(idx) {
+                p.enabled = !p.enabled;
+            }
+            change_lyrics_sources(s);
+        });
+        let up_label = S::LyricsMoveUp.get(lang);
+        let down_label = S::LyricsMoveDown.get(lang);
+        let up = if idx > 0 {
+            kit::quiet_btn(format!("lyrics-up-{idx}"), &icons::TREND_UP, 12.0, size, th::text2(), up_label).on_press(move |s: &mut State| {
+                s.settings.lyrics_providers.swap(idx, idx - 1);
+                change_lyrics_sources(s);
+            })
+        } else {
+            kit::quiet_off(format!("lyrics-up-{idx}"), &icons::TREND_UP, 12.0, size, up_label)
+        };
+        let down = if idx + 1 < count {
+            kit::quiet_btn(format!("lyrics-down-{idx}"), &icons::TREND_DOWN, 12.0, size, th::text2(), down_label).on_press(move |s: &mut State| {
+                s.settings.lyrics_providers.swap(idx, idx + 1);
+                change_lyrics_sources(s);
+            })
+        } else {
+            kit::quiet_off(format!("lyrics-down-{idx}"), &icons::TREND_DOWN, 12.0, size, down_label)
+        };
+        let controls = row().gap(6.0).items_center().child(up).child(down).child(enabled);
+        rows.push(item_responsive(name, None, controls));
+    }
+    group("set-lyrics-sources", Some(S::LyricsSources.get(lang)), rows, Some(S::LyricsSourcesNote.get(lang)))
 }
 
 fn mini_section(s: &State, k: &rune_kit::Kit) -> El {

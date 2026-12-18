@@ -334,6 +334,7 @@ impl State {
         let contact = self.settings.word_lyrics.then_some(APP_URL);
         if let Backend::Live(c) = &self.backend {
             c.set_lrcred_contact(contact);
+            c.set_lyrics_providers(self.settings.lyrics_provider_order());
         }
         let usable = contact.is_some();
         if usable != self.lrc_usable {

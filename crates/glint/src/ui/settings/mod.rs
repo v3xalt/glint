@@ -252,7 +252,7 @@ pub fn modal(s: &State, w: f32, h: f32) -> El {
         let mut mobile_groups: Vec<El> = Vec::new();
         mobile_groups.extend(general::general(s, &k));
         mobile_groups.extend(playback::sound(s, &k));
-        mobile_groups.push(playback::lyrics(s, &k));
+        mobile_groups.extend(playback::lyrics(s, &k));
         mobile_groups.extend(storage::storage(s));
         mobile_groups.extend(storage::about(s, &k));
 

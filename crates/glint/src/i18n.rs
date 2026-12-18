@@ -491,6 +491,15 @@ strings! {
     SetSound => "Playback", "Воспроизведение";
     SetPlayerScreen => "Full screen", "Экран плеера";
     LyricsFont => "Font", "Шрифт";
+    LyricsSources => "Lyrics priority", "Приоритет источников текста";
+    LyricsSourcesNote => "The first source with lyrics wins", "Побеждает первый источник, где нашёлся текст";
+    LyricsMoveUp => "Move up", "Поднять выше";
+    LyricsMoveDown => "Move down", "Опустить ниже";
+    ProviderYandex => "Yandex Music", "Яндекс Музыка";
+    ProviderLrclib => "LRCLIB", "LRCLIB";
+    ProviderLrcRed => "lrc.red", "lrc.red";
+    ProviderSpicyLyrics => "Spicy Lyrics", "Spicy Lyrics";
+    ProviderMusixmatch => "Musixmatch", "Musixmatch";
     Autostart => "Open at login", "Запуск с системой";
     AutostartHidden => "Start in tray", "Запускать в трее";
     Backdrop => "Your picture", "Своя картинка";

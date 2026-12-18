@@ -33,7 +33,7 @@ pub use client::{AudioResponse, Client, Likeable, Quality, SearchKind, StreamInf
 pub use discover::{Chart, ChartEntry};
 pub use error::{Error, Result};
 pub use library::{PlayReport, QueueInfo, Visibility, device_header};
-pub use lrc::{LyricLine, LyricWord, Lyrics, LyricsSource, join_words};
+pub use lrc::{LyricLine, LyricWord, Lyrics, LyricsProvider, LyricsSource, join_words};
 pub use models::*;
 pub use rotor::{RotorSession, Station, WaveSettings, WheelItem};
 pub use wave::{WAVE_PRESETS, WaveGroup, WavePreset};
