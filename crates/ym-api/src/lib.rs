@@ -13,7 +13,7 @@ pub mod types;
 pub use censor as fkcensor;
 pub use client::{AudioResponse, Client, Likeable, Quality, SearchKind, StreamInfo, WaveEvent};
 pub use error::{Error, Result};
-pub use lyrics::lrc::{LyricLine, LyricWord, Lyrics, LyricsSource, join_words};
+pub use lyrics::lrc::{LyricLine, LyricWord, Lyrics, LyricsProvider, LyricsSource, join_words};
 pub use lyrics::lrclib as lrcred;
 pub use media::{cover, files};
 pub use sync::ynison::{YnisonNow, YnisonState, YnisonTrack};

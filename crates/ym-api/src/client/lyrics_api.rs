@@ -9,7 +9,7 @@ use super::lyrics_parse::{
 };
 use super::parse::{https, seg, unix_millis};
 use super::{APP_UA, Client, LRCRED_SEEN_MAX, MAX_TEXT_BYTES, read_limited};
-use crate::lrc::{Lyrics, LyricsSource};
+use crate::lrc::{Lyrics, LyricsProvider, LyricsSource};
 use crate::models::{Track, lossy_vec, strip_nulls};
 use crate::{Result, cover, lrcred, sign};
 
@@ -34,88 +34,162 @@ impl Client {
         guard.insert(name, Instant::now() + BLOCK_COOLDOWN);
     }
 
+    /// Fetches lyrics from the enabled sources in the configured order. Yandex Music (or
+    /// LRCLIB, when the user put it first) and the word-synced sources are asked at the same
+    /// time, so a blocked foreign host does not hold up the rest; their answers are then read
+    /// in priority order. A word-synced answer wins at once, otherwise the first synced answer
+    /// is kept, and the first plain one is the last resort.
     pub async fn lyrics(&self, track: &Track) -> Result<Lyrics> {
+        let providers = self.lyrics_providers();
+        let at = |p: LyricsProvider| providers.iter().position(|x| *x == p).unwrap_or(usize::MAX);
+        let on = |p: LyricsProvider| providers.contains(&p);
         let mut best_synced: Option<Lyrics> = None;
         let mut best_plain: Option<Lyrics> = None;
-        let want_word = self.inner.lrcred_ua.read().unwrap_or_else(PoisonError::into_inner).is_some();
 
-        let ym_lrc_fut = async { if self.has_token() && !track.id.is_empty() { self.yandex_lyrics(&track.id, "LRC").await.ok().flatten() } else { None } };
+        let want_ym = on(LyricsProvider::Yandex);
+        let want_lrcred = on(LyricsProvider::LrcRed);
+        let want_spicy = on(LyricsProvider::SpicyLyrics);
+        let want_mxm = on(LyricsProvider::Musixmatch);
+        let want_lrclib = on(LyricsProvider::Lrclib);
+        // LRCLIB is normally the last fallback, but the first round follows the configured
+        // order: when LRCLIB is ahead of Yandex Music, LRCLIB is asked first and Yandex waits.
+        let lrclib_first = want_lrclib && at(LyricsProvider::Lrclib) < at(LyricsProvider::Yandex);
 
-        let any_foreign_word = want_word && (!self.provider_blocked("lrcred") || !self.provider_blocked("spicy") || !self.provider_blocked("mxm"));
+        let primary = if lrclib_first { LyricsProvider::Lrclib } else { LyricsProvider::Yandex };
+        let primary_on = if lrclib_first { want_lrclib } else { want_ym };
+        let primary_fut = async {
+            match primary {
+                LyricsProvider::Lrclib => self.lrclib_lyrics(track).await,
+                _ if want_ym => self.yandex_lyrics_opt(track, "LRC").await,
+                _ => None,
+            }
+        };
+        let word_fut = async {
+            let (lrcred, spicy, mxm) = tokio::join!(
+                async { if want_lrcred { self.lrcred_lyrics(track).await } else { None } },
+                async { if want_spicy { self.spicy_lyrics(track).await } else { None } },
+                async { if want_mxm { self.musixmatch_lyrics(track).await } else { None } },
+            );
+            (lrcred, spicy, mxm)
+        };
 
-        if any_foreign_word {
-            let word_fut = async {
-                let (lrcred, spicy, mxm) = tokio::join!(self.lrcred_lyrics(track), self.spicy_lyrics(track), self.musixmatch_lyrics(track),);
-                (lrcred, spicy, mxm)
-            };
-            tokio::pin!(ym_lrc_fut);
+        let any_word = want_lrcred || want_spicy || want_mxm;
+        let (primary_res, word_res) = if primary_on && any_word {
+            tokio::pin!(primary_fut);
             tokio::pin!(word_fut);
 
-            let (ym_res, ext_res) = tokio::select! {
-                ym = &mut ym_lrc_fut => {
-                    let grace = if ym.as_ref().is_some_and(|l| l.synced || l.instrumental) {
+            tokio::select! {
+                found = &mut primary_fut => {
+                    // The first source answered: if it already has synced lyrics, give the
+                    // word-synced sources at most 1.2s to upgrade them, else wait up to 2.5s.
+                    let grace = if found.as_ref().is_some_and(|l| l.synced || l.instrumental) {
                         Duration::from_millis(1200)
                     } else {
                         Duration::from_millis(2500)
                     };
-                    let ext = tokio::time::timeout(grace, &mut word_fut).await.ok();
-                    (ym, ext)
+                    let words = tokio::time::timeout(grace, &mut word_fut).await.ok();
+                    (found, words)
                 }
-                ext = &mut word_fut => {
-                    if ext.0.as_ref().is_some_and(|l| l.word_synced)
-                        || ext.1.as_ref().is_some_and(|l| l.word_synced)
-                        || ext.2.as_ref().is_some_and(|l| l.word_synced)
+                words = &mut word_fut => {
+                    if words.0.as_ref().is_some_and(|l| l.word_synced)
+                        || words.1.as_ref().is_some_and(|l| l.word_synced)
+                        || words.2.as_ref().is_some_and(|l| l.word_synced)
                     {
-                        (None, Some(ext))
+                        (None, Some(words))
                     } else {
-                        let ym = ym_lrc_fut.await;
-                        (ym, Some(ext))
-                    }
-                }
-            };
-
-            if let Some((lrcred, spicy, mxm)) = ext_res {
-                for found in [lrcred, spicy, mxm].into_iter().flatten() {
-                    if let Some(done) = accept_lyrics(found, &mut best_synced, &mut best_plain) {
-                        return Ok(done);
+                        let found = primary_fut.await;
+                        (found, Some(words))
                     }
                 }
             }
-            if let Some(found) = ym_res
+        } else {
+            let (found, words) = tokio::join!(primary_fut, async { if any_word { Some(word_fut.await) } else { None } });
+            (found, words)
+        };
+
+        let mut first = Vec::with_capacity(4);
+        if primary_on {
+            first.push((primary, primary_res));
+        }
+        if let Some((lrcred, spicy, mxm)) = word_res {
+            if want_lrcred {
+                first.push((LyricsProvider::LrcRed, lrcred));
+            }
+            if want_spicy {
+                first.push((LyricsProvider::SpicyLyrics, spicy));
+            }
+            if want_mxm {
+                first.push((LyricsProvider::Musixmatch, mxm));
+            }
+        }
+        first.sort_by_key(|(p, _)| at(*p));
+        for (_, found) in first {
+            if let Some(found) = found
                 && let Some(done) = accept_lyrics(found, &mut best_synced, &mut best_plain)
             {
                 return Ok(done);
             }
-        } else if let Some(found) = ym_lrc_fut.await
-            && let Some(done) = accept_lyrics(found, &mut best_synced, &mut best_plain)
-        {
-            return Ok(done);
         }
 
         if let Some(synced) = best_synced {
             return Ok(synced);
         }
 
-        let ym_text_fut = async { if self.has_token() && !track.id.is_empty() { self.yandex_lyrics(&track.id, "TEXT").await.ok().flatten() } else { None } };
-        let lrclib_fut =
-            async { if !self.provider_blocked("lrclib") { tokio::time::timeout(FOREIGN_TIMEOUT, self.lrclib(track)).await.ok().and_then(Result::ok).flatten() } else { None } };
-
-        let (ym_text, lrc_res) = tokio::join!(ym_text_fut, lrclib_fut);
-        if let Some(found) = lrc_res {
-            if let Some(done) = accept_lyrics(found, &mut best_synced, &mut best_plain) {
-                return Ok(done);
+        // Nothing synced yet: ask the sources that were held back, in order.
+        let ym_fut = async {
+            if !want_ym {
+                None
+            } else if lrclib_first {
+                self.yandex_lyrics_for_provider(track).await
+            } else {
+                self.yandex_lyrics_opt(track, "TEXT").await
             }
-            if let Some(synced) = best_synced {
-                return Ok(synced);
-            }
+        };
+        let lrclib_fut = async { if want_lrclib && !lrclib_first { self.lrclib_lyrics(track).await } else { None } };
+        let (ym_res, lrclib_res) = tokio::join!(ym_fut, lrclib_fut);
+        let mut fallback = Vec::with_capacity(2);
+        if want_ym {
+            fallback.push((LyricsProvider::Yandex, ym_res));
         }
-        if let Some(found) = ym_text {
-            let _ = accept_lyrics(found, &mut best_synced, &mut best_plain);
+        if want_lrclib && !lrclib_first {
+            fallback.push((LyricsProvider::Lrclib, lrclib_res));
+        }
+        fallback.sort_by_key(|(p, _)| at(*p));
+        for (_, found) in fallback {
+            if let Some(found) = found {
+                let _ = accept_lyrics(found, &mut best_synced, &mut best_plain);
+            }
         }
 
         Ok(best_synced.or(best_plain).unwrap_or_default())
     }
 
+    /// Yandex Music's signed LRC, falling back to its plain TEXT endpoint when LRC has no words.
+    async fn yandex_lyrics_for_provider(&self, track: &Track) -> Option<Lyrics> {
+        let lrc = self.yandex_lyrics_opt(track, "LRC").await;
+        if lrc.as_ref().is_some_and(|l| l.synced || l.instrumental) {
+            return lrc;
+        }
+        self.yandex_lyrics_opt(track, "TEXT").await.or(lrc)
+    }
+
+    /// Yandex Music's signed `LRC` or plain `TEXT` endpoint, if a token is set.
+    async fn yandex_lyrics_opt(&self, track: &Track, format: &str) -> Option<Lyrics> {
+        if !self.has_token() || track.id.is_empty() {
+            return None;
+        }
+        self.yandex_lyrics(&track.id, format).await.ok().flatten()
+    }
+
+    /// LRCLIB with the tight foreign-host timeout, or `None` while it is in cooldown.
+    async fn lrclib_lyrics(&self, track: &Track) -> Option<Lyrics> {
+        if self.provider_blocked("lrclib") {
+            return None;
+        }
+        tokio::time::timeout(FOREIGN_TIMEOUT, self.lrclib(track)).await.ok().and_then(Result::ok).flatten()
+    }
+
+    /// lrc.red's word-timed lyrics, or `None` (off, blocked, no match, or any failure).
     async fn lrcred_lyrics(&self, track: &Track) -> Option<Lyrics> {
         if self.provider_blocked("lrcred") {
             return None;
