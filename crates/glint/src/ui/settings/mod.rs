@@ -154,7 +154,7 @@ pub fn modal(s: &State, w: f32, h: f32) -> El {
         SetTab::Sound => playback::sound(s, &k),
         SetTab::Player => playback::player(s, &k),
         SetTab::Keys => general::shortcuts(s),
-        SetTab::Storage => storage::storage(s),
+        SetTab::Storage => storage::storage(s, &k),
         SetTab::About => storage::about(s, &k),
         #[cfg(feature = "dev-tools")]
         SetTab::Dev => dev::dev(s, &k),
@@ -165,7 +165,9 @@ pub fn modal(s: &State, w: f32, h: f32) -> El {
         SetTab::Sound if sound_changed(s) => Some(reset_icon(&k, "set-sound-reset", S::StageReset.get(lang), reset_sound)),
         SetTab::Player if player_changed(s) => Some(reset_icon(&k, "set-player-reset", S::StageReset.get(lang), reset_player)),
         SetTab::Keys if !s.settings.keys.is_empty() => Some(reset_icon(&k, "keys-reset", S::StageReset.get(lang), State::reset_keys)),
-        SetTab::Storage if s.settings.custom_cache_dir.is_some() => Some(reset_icon(&k, "set-storage-reset", S::StageReset.get(lang), reset_storage)),
+        SetTab::Storage if s.settings.custom_cache_dir.is_some() || s.settings.audio_cache_limit_mb != 0 => {
+            Some(reset_icon(&k, "set-storage-reset", S::StageReset.get(lang), reset_storage))
+        }
         SetTab::About if about_changed(s) => Some(reset_icon(&k, "set-about-reset", S::StageReset.get(lang), reset_about)),
         _ => None,
     };
@@ -525,6 +527,7 @@ fn entries(s: &State) -> Vec<Entry> {
         v.push(set(SetTab::Storage, S::CacheFolder, Some(S::Storage)));
     }
     v.extend([
+        set(SetTab::Storage, S::CacheLimit, Some(S::Storage)),
         set(SetTab::Storage, S::SearchHistory, Some(S::SetHistory)),
         set(SetTab::Storage, S::ListeningHistory, Some(S::SetHistory)),
         page(SetTab::About),
@@ -850,6 +853,10 @@ fn reset_player(s: &mut State) {
 
 fn reset_storage(s: &mut State) {
     s.set_custom_cache_dir(None);
+    if s.settings.audio_cache_limit_mb != 0 {
+        s.settings.audio_cache_limit_mb = 0;
+        s.mark_settings_dirty();
+    }
 }
 
 fn about_changed(s: &State) -> bool {

@@ -317,8 +317,8 @@ impl State {
         settings.stage.card = false;
         let lang = settings.lang.as_deref().and_then(Lang::from_code).unwrap_or_else(Lang::system);
         let eq = EqSettings { enabled: settings.eq_enabled, preamp_db: settings.eq_preamp, gains_db: settings.eq_gains };
-        const COVER_DISK_MAX: u64 = 128 << 20;
-        let cache = (!headless).then(|| store.cache_dir()).flatten().and_then(|d| DiskCache::open(d, COVER_DISK_MAX).ok()).map(Arc::new);
+        let cache_limit = settings.audio_cache_limit_mb.saturating_mul(1 << 20);
+        let cache = (!headless).then(|| store.cache_dir()).flatten().and_then(|d| DiskCache::open(d, cache_limit).ok()).map(Arc::new);
         let download_store = (!headless).then(|| store.downloads_dir()).flatten().and_then(|d| DownloadStore::open(d).ok()).map(Arc::new);
         let ynison_device_id = if headless { "headless".to_owned() } else { store.ynison_device_id() };
         State {

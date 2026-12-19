@@ -74,10 +74,18 @@ impl State {
     }
 
     pub fn mark_settings_dirty(&mut self) {
+        self.apply_cache_limit();
         self.settings_dirty_at = Some(self.now);
     }
 
+    fn apply_cache_limit(&self) {
+        if let Some(cache) = &self.cache {
+            cache.set_max_bytes(self.settings.audio_cache_limit_mb.saturating_mul(1 << 20));
+        }
+    }
+
     fn sync_settings_fields(&mut self) {
+        self.apply_cache_limit();
         self.settings.lang = Some(self.lang.code().into());
         self.settings.volume = self.player.volume;
         self.settings.shuffle = self.player.shuffle;
@@ -182,7 +190,8 @@ impl State {
         if let Some(root) = self.store.cache_root() {
             ym_audio::set_stream_dir(root.join("stream"));
         }
-        self.cache = self.store.cache_dir().and_then(|d| ym_audio::DiskCache::open(d, 256 * 1024 * 1024).ok()).map(std::sync::Arc::new);
+        let cache_limit = self.settings.audio_cache_limit_mb.saturating_mul(1 << 20);
+        self.cache = self.store.cache_dir().and_then(|d| ym_audio::DiskCache::open(d, cache_limit).ok()).map(std::sync::Arc::new);
         self.download_store = self.store.downloads_dir().and_then(|d| crate::store::DownloadStore::open(d).ok()).map(std::sync::Arc::new);
         self.downloads.clear();
         if let Some(ds) = &self.download_store {
