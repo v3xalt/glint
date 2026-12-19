@@ -53,10 +53,10 @@ fn hint(ext: &str, duration_ms: Option<u64>) -> LoadHint {
 
 fn playback_hint(track: &Track, ext: &str, duration_ms: Option<u64>) -> LoadHint {
     let h = hint(ext, duration_ms);
-    let loudness = match track.r128.and_then(|r| r.i.zip(r.tp)) {
-        Some((i, tp)) if i.is_finite() && tp.is_finite() => Some(TrackLoudness { integrated_lufs: i, true_peak_dbtp: tp }),
-        _ => None,
-    };
+    let loudness = track.r128.and_then(|r| {
+        let i = r.i.filter(|i| i.is_finite())?;
+        Some(TrackLoudness { integrated_lufs: i, true_peak_dbtp: r.tp.filter(|tp| tp.is_finite()) })
+    });
     match loudness {
         Some(l) => h.loudness(l),
         None => h,

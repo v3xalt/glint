@@ -1,7 +1,7 @@
 //! Track loudness normalisation: target integrated loudness with a true-peak ceiling.
 //!
-//! The service sends each track's integrated loudness (LUFS) and true peak (dBTP). Normalisation
-//! only needs one linear gain per track, smoothed by the playback source.
+//! The service sends each track's integrated loudness (LUFS) and may send its true peak (dBTP).
+//! Normalisation only needs one linear gain per track, smoothed by the playback source.
 
 /// Target integrated loudness in LUFS.
 pub const TARGET_LUFS: f32 = -14.0;
@@ -16,20 +16,24 @@ pub const MAX_GAIN_DB: f32 = 6.0;
 pub struct TrackLoudness {
     /// Integrated loudness in LUFS.
     pub integrated_lufs: f32,
-    /// True peak in dBTP.
-    pub true_peak_dbtp: f32,
+    /// True peak in dBTP, when the service sent it.
+    pub true_peak_dbtp: Option<f32>,
 }
 
 impl TrackLoudness {
     /// Linear gain that brings the track to [`TARGET_LUFS`] within [`MIN_GAIN_DB`]..=[`MAX_GAIN_DB`],
-    /// limited so the true peak stays at or below [`MAX_TRUE_PEAK_DBTP`].
+    /// limited so the true peak stays at or below [`MAX_TRUE_PEAK_DBTP`]. Without a known true peak,
+    /// only attenuation is applied.
     pub fn normalization_gain(self) -> f32 {
-        if !self.integrated_lufs.is_finite() || !self.true_peak_dbtp.is_finite() {
+        if !self.integrated_lufs.is_finite() {
             return 1.0;
         }
         let desired_db = TARGET_LUFS - self.integrated_lufs;
-        let max_safe_db = MAX_TRUE_PEAK_DBTP - self.true_peak_dbtp;
-        let gain_db = desired_db.clamp(MIN_GAIN_DB, MAX_GAIN_DB).min(max_safe_db);
+        let mut gain_db = desired_db.clamp(MIN_GAIN_DB, MAX_GAIN_DB);
+        match self.true_peak_dbtp.filter(|tp| tp.is_finite()) {
+            Some(tp) => gain_db = gain_db.min(MAX_TRUE_PEAK_DBTP - tp),
+            None => gain_db = gain_db.min(0.0),
+        }
         10.0_f32.powf(gain_db / 20.0)
     }
 }
