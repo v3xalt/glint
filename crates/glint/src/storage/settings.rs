@@ -187,6 +187,10 @@ fn default_lyrics_providers() -> Vec<LyricsProviderPref> {
     ym_api::LyricsProvider::DEFAULT_ORDER.iter().map(|&provider| LyricsProviderPref { provider, enabled: true }).collect()
 }
 
+fn default_prefer_word_synced() -> bool {
+    true
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -216,6 +220,8 @@ pub struct Settings {
     pub butterflies: bool,
     pub butterfly_count: u8,
     pub word_lyrics: bool,
+    #[serde(default = "default_prefer_word_synced")]
+    pub prefer_word_synced: bool,
     pub lyrics_providers: Vec<LyricsProviderPref>,
     pub fkcensor: bool,
     pub play_on_launch: bool,
@@ -283,6 +289,7 @@ impl Default for Settings {
             butterflies: false,
             butterfly_count: 3,
             word_lyrics: true,
+            prefer_word_synced: true,
             lyrics_providers: default_lyrics_providers(),
             fkcensor: true,
             play_on_launch: false,

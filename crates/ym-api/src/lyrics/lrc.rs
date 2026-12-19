@@ -63,6 +63,8 @@ pub enum LyricsSource {
     Musixmatch,
     Lrclib,
     LrcRed,
+    /// NetEase Cloud Music: word-synced YRC first, then LRC.
+    NetEase,
     Demo,
 }
 
@@ -77,6 +79,7 @@ pub enum LyricsProvider {
     LrcRed,
     SpicyLyrics,
     Musixmatch,
+    NetEase,
     /// A source this build does not know, so one unknown name cannot wipe the user's settings.
     #[serde(other)]
     Unknown,
@@ -85,8 +88,8 @@ pub enum LyricsProvider {
 impl LyricsProvider {
     /// Every source in the order they are tried before the user changes it: Yandex Music first,
     /// then the word-synced sources, with LRCLIB as the last fallback.
-    pub const DEFAULT_ORDER: [LyricsProvider; 5] =
-        [LyricsProvider::Yandex, LyricsProvider::LrcRed, LyricsProvider::SpicyLyrics, LyricsProvider::Musixmatch, LyricsProvider::Lrclib];
+    pub const DEFAULT_ORDER: [LyricsProvider; 6] =
+        [LyricsProvider::Yandex, LyricsProvider::LrcRed, LyricsProvider::SpicyLyrics, LyricsProvider::Musixmatch, LyricsProvider::NetEase, LyricsProvider::Lrclib];
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]

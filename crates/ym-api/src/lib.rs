@@ -7,6 +7,7 @@ pub(crate) mod crypto;
 pub mod error;
 pub mod lyrics;
 pub mod media;
+pub mod netease;
 pub mod sync;
 pub mod types;
 

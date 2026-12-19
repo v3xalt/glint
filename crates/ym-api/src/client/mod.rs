@@ -47,6 +47,8 @@ pub(super) struct Inner {
     pub(super) blocked_until: Mutex<HashMap<&'static str, std::time::Instant>>,
     /// Which lyrics sources to ask, in priority order. Empty means none.
     pub(super) lyrics_providers: RwLock<Vec<LyricsProvider>>,
+    /// Prefer word-synced lyrics from any source over an earlier line-synced or plain result.
+    pub(super) prefer_word_synced: RwLock<bool>,
 }
 
 #[derive(Clone)]
@@ -93,6 +95,7 @@ impl Client {
                 mxm_token: Mutex::new(None),
                 blocked_until: Mutex::new(HashMap::new()),
                 lyrics_providers: RwLock::new(LyricsProvider::DEFAULT_ORDER.to_vec()),
+                prefer_word_synced: RwLock::new(true),
             }),
         })
     }
@@ -133,6 +136,16 @@ impl Client {
     /// The lyrics sources that will be asked, in priority order.
     pub fn lyrics_providers(&self) -> Vec<LyricsProvider> {
         self.inner.lyrics_providers.read().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    /// Prefer word-synced lyrics from any source over an earlier line-synced or plain result.
+    /// When off, the sources are asked strictly in configured order and the first hit wins.
+    pub fn set_prefer_word_synced(&self, on: bool) {
+        *self.inner.prefer_word_synced.write().unwrap_or_else(PoisonError::into_inner) = on;
+    }
+
+    pub fn prefer_word_synced(&self) -> bool {
+        *self.inner.prefer_word_synced.read().unwrap_or_else(PoisonError::into_inner)
     }
 
     pub(super) fn auth_header(&self) -> Option<HeaderValue> {

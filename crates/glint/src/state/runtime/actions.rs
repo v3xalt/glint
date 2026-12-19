@@ -108,6 +108,7 @@ impl State {
         if let Backend::Live(c) = &self.backend {
             c.set_lrcred_contact(contact);
             c.set_lyrics_providers(self.settings.lyrics_provider_order());
+            c.set_prefer_word_synced(self.settings.prefer_word_synced);
         }
         let usable = contact.is_some();
         if usable != self.lrc_usable {
@@ -115,6 +116,19 @@ impl State {
             self.lyrics.for_track = None;
             self.load_lyrics_for_current();
         }
+    }
+
+    pub fn set_prefer_word_synced(&mut self, on: bool) {
+        if self.settings.prefer_word_synced == on {
+            return;
+        }
+        self.settings.prefer_word_synced = on;
+        if let Backend::Live(c) = &self.backend {
+            c.set_prefer_word_synced(on);
+        }
+        self.lyrics.for_track = None;
+        self.load_lyrics_for_current();
+        self.mark_settings_dirty();
     }
 
     pub fn set_quality(&mut self, quality: crate::store::QualityPref) {

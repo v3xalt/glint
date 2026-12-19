@@ -456,6 +456,8 @@ strings! {
     EqPreset => "Preset", "Пресет";
     License => "GPL-3.0 licence", "Лицензия GPL-3.0";
     WordLyrics => "Word-by-word highlight", "Подсветка по словам";
+    PreferWordSynced => "Prefer word-synced lyrics", "Приоритет тексту по словам";
+    PreferWordSyncedNote => "When off, sources are asked in priority order and the first result wins", "Если выключено, побеждает первый результат в порядке приоритета источников";
     FckCensor => "Uncensored originals", "Оригиналы без цензуры";
     PlayOnLaunch => "Autoplay on launch", "Автовоспроизведение";
     FckCensorNote => "Replaces censored tracks with originals when available", "Подставляет оригиналы вместо цензурных версий";
@@ -479,6 +481,7 @@ strings! {
     ProviderLrcRed => "lrc.red", "lrc.red";
     ProviderSpicyLyrics => "Spicy Lyrics", "Spicy Lyrics";
     ProviderMusixmatch => "Musixmatch", "Musixmatch";
+    ProviderNetEase => "NetEase Cloud Music", "NetEase Cloud Music";
     ProviderUnknown => "Unknown source", "Неизвестный источник";
     Autostart => "Open at login", "Запуск с системой";
     AutostartHidden => "Start in tray", "Запускать в трее";

@@ -128,8 +128,7 @@ pub(super) fn player(s: &State, k: &rune_kit::Kit) -> Vec<El> {
     screen.push(item(S::Effects.get(lang), None, stage_fx));
     screen.extend(backdrop_rows(s, k));
 
-    let mut out = vec![home_player_group(s, k), group("set-screen", Some(S::SetPlayerScreen.get(lang)), screen, None)];
-    out.extend(lyrics(s, k));
+    let mut out = vec![home_player_group(s, k), group("set-screen", Some(S::SetPlayerScreen.get(lang)), screen, None), lyrics(s, k)];
     if desktop {
         out.push(mini_section(s, k));
     }
@@ -212,9 +211,10 @@ pub(in crate::ui) fn level_w(key: &str, value: f32, lw: f32, set: impl Fn(&mut S
         .child(el().absolute((lw * v - 6.5).clamp(0.0, lw - 13.0), 4.5).w(13.0).h(13.0).radius(6.5).fill(ink))
 }
 
-pub(super) fn lyrics(s: &State, k: &rune_kit::Kit) -> Vec<El> {
+pub(super) fn lyrics(s: &State, k: &rune_kit::Kit) -> El {
     let lang = s.lang;
     let word_lyrics = toggle(k, s.settings.word_lyrics, S::WordLyrics.get(lang), |s| s.set_word_lyrics(!s.settings.word_lyrics));
+    let prefer_word = toggle(k, s.settings.prefer_word_synced, S::PreferWordSynced.get(lang), |s| s.set_prefer_word_synced(!s.settings.prefer_word_synced));
     let font = s.settings.lyric_look.font;
     let faces = segmented(k, &["Commissioner", "Onest", "Cormorant"], usize::from(font), |s, i| {
         s.settings.lyric_look.font = i as u8;
@@ -224,7 +224,11 @@ pub(super) fn lyrics(s: &State, k: &rune_kit::Kit) -> Vec<El> {
     for (j, (name, opts)) in menu::lyric_rows().into_iter().enumerate() {
         rows.push(item_responsive(name.get(lang), None, look_choice(s, k, 1 + j, opts)));
     }
-    vec![group("set-lyrics", Some(S::SetLyrics.get(lang)), rows, None), lyrics_sources(s, k)]
+    rows.push(item(S::PreferWordSynced.get(lang), Some(S::PreferWordSyncedNote.get(lang)), prefer_word));
+    rows.extend(lyrics_source_rows(s, k));
+    // The provider order only decides the winner while the sources are asked one by one.
+    let foot = (!s.settings.prefer_word_synced).then(|| S::LyricsSourcesNote.get(lang));
+    group("set-lyrics", Some(S::SetLyrics.get(lang)), rows, foot)
 }
 
 fn provider_name(provider: ym_api::LyricsProvider, lang: Lang) -> &'static str {
@@ -233,6 +237,7 @@ fn provider_name(provider: ym_api::LyricsProvider, lang: Lang) -> &'static str {
         ym_api::LyricsProvider::LrcRed => S::ProviderLrcRed,
         ym_api::LyricsProvider::SpicyLyrics => S::ProviderSpicyLyrics,
         ym_api::LyricsProvider::Musixmatch => S::ProviderMusixmatch,
+        ym_api::LyricsProvider::NetEase => S::ProviderNetEase,
         ym_api::LyricsProvider::Lrclib => S::ProviderLrclib,
         ym_api::LyricsProvider::Unknown => S::ProviderUnknown,
     };
@@ -246,7 +251,7 @@ fn change_lyrics_sources(s: &mut State) {
     s.mark_settings_dirty();
 }
 
-fn lyrics_sources(s: &State, k: &rune_kit::Kit) -> El {
+fn lyrics_source_rows(s: &State, k: &rune_kit::Kit) -> Vec<El> {
     let lang = s.lang;
     let count = s.settings.lyrics_providers.len();
     let size = if kit::is_mobile() { 36.0 } else { 30.0 };
@@ -282,7 +287,7 @@ fn lyrics_sources(s: &State, k: &rune_kit::Kit) -> El {
         let controls = row().gap(6.0).items_center().child(up).child(down).child(enabled);
         rows.push(item_responsive(name, None, controls));
     }
-    group("set-lyrics-sources", Some(S::LyricsSources.get(lang)), rows, Some(S::LyricsSourcesNote.get(lang)))
+    rows
 }
 
 fn mini_section(s: &State, k: &rune_kit::Kit) -> El {

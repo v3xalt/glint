@@ -502,6 +502,7 @@ fn entries(s: &State) -> Vec<Entry> {
     }
     v.extend([
         set(SetTab::Player, S::WordLyrics, Some(S::SetLyrics)),
+        set(SetTab::Player, S::PreferWordSynced, Some(S::PreferWordSyncedNote)),
         set(SetTab::Player, S::LyricsFont, Some(S::SetLyrics)),
         set(SetTab::Player, S::LyricSize, Some(S::SetLyrics)),
         set(SetTab::Player, S::LyricAlign, Some(S::SetLyrics)),
