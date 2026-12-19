@@ -39,7 +39,7 @@ fn look_of(f: &Frame<'_, State>, limit: usize) -> u64 {
     };
     let st = &f.rt.state;
     eat(u64::from(f.size.0) << 32 | u64::from(f.size.1));
-    eat(u64::from(st.settings.reduce_motion) << 8 | u64::from(theme::light()) << 9);
+    eat(u64::from(st.settings.reduce_motion) << 8 | u64::from(theme::light()) << 9 | u64::from(theme::oled()) << 10);
     for (n, instance) in f.rt.instances.iter().take(limit).enumerate() {
         if instance.rect[2] <= 0.0 || instance.rect[3] <= 0.0 {
             continue;

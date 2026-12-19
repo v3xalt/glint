@@ -357,7 +357,8 @@ strings! {
     Theme => "Theme", "Тема";
     ThemeDark => "Dark", "Тёмная";
     ThemeLight => "Light", "Светлая";
-    ThemeSystem => "System", "Системная";
+    ThemeSystem => "Auto", "Система";
+    ThemeOled => "OLED", "OLED";
     Accent => "Accent colour", "Цвет акцента";
     AccentAdaptive => "From cover", "В цвет обложки";
     Effects => "Dynamic background", "Динамический фон";

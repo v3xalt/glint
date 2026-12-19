@@ -175,6 +175,9 @@ pub struct Settings {
     pub lang: Option<String>,
     pub accent: usize,
     pub theme: ThemeMode,
+    /// Pure `#000000` page and chrome while the dark theme is showing, for OLED screens.
+    #[serde(default)]
+    pub oled: bool,
     pub reduce_motion: bool,
     pub quality: QualityPref,
     pub player_layout: PlayerLayout,
@@ -241,6 +244,7 @@ impl Default for Settings {
             lang: None,
             accent: 0,
             theme: ThemeMode::Dark,
+            oled: false,
             reduce_motion: false,
             quality: QualityPref::Balanced,
             player_layout: PlayerLayout::Auto,
