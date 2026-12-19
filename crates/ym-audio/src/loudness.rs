@@ -29,7 +29,7 @@ impl TrackLoudness {
         }
         let desired_db = TARGET_LUFS - self.integrated_lufs;
         let max_safe_db = MAX_TRUE_PEAK_DBTP - self.true_peak_dbtp;
-        let gain_db = desired_db.min(max_safe_db).clamp(MIN_GAIN_DB, MAX_GAIN_DB);
+        let gain_db = desired_db.clamp(MIN_GAIN_DB, MAX_GAIN_DB).min(max_safe_db);
         10.0_f32.powf(gain_db / 20.0)
     }
 }

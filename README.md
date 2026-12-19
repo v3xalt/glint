@@ -15,7 +15,7 @@ An unofficial Yandex Music desktop client for Windows, macOS and Linux, written 
 - Plays tracks, albums, playlists, charts and My Wave stations with mood and seed tuning.
 - Displays line-synced and word-synced lyrics from Yandex Music, LRCLIB and optional lrc.red.
 - Downloads tracks for offline playback with embedded ID3 or FLAC metadata and cover art.
-- Includes a 10-band equaliser, optional loudness normalisation to -14 LUFS, dark and light themes, custom player backdrops and rebindable shortcuts.
+- Includes a 10-band equaliser, dark and light themes, custom player backdrops and rebindable shortcuts.
 - Integrates with system media controls (Windows SMTC, Linux MPRIS, macOS Now Playing and media keys), the system tray and optional FckCensor clean-track replacement.
 
 ## Download

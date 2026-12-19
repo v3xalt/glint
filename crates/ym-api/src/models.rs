@@ -164,9 +164,9 @@ pub struct LyricsInfo {
 #[serde(default)]
 pub struct TrackR128 {
     /// Integrated loudness in LUFS.
-    pub i: f32,
+    pub i: Option<f32>,
     /// True peak in dBTP.
-    pub tp: f32,
+    pub tp: Option<f32>,
 }
 
 #[derive(Debug, Clone, Copy, Default, Deserialize, Serialize, PartialEq)]
