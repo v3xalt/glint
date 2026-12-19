@@ -23,6 +23,7 @@ import android.media.session.PlaybackState
 import android.os.Build
 import android.os.IBinder
 import android.os.SystemClock
+import android.util.Log
 
 /**
  * Foreground playback service exposing Glint to Android's system media controls
@@ -288,7 +289,7 @@ class GlintMediaService : Service() {
             actionIntent(ACTION_NEXT, 3)
         ).build()
 
-        val smallIcon = if (applicationInfo.icon != 0) applicationInfo.icon else android.R.drawable.ic_media_play
+        val smallIcon = R.drawable.ic_stat_glint
         val builder = Notification.Builder(this, CHANNEL_ID)
             .setContentTitle(title)
             .setContentText(artist)
@@ -320,11 +321,13 @@ class GlintMediaService : Service() {
             } else {
                 startForeground(NOTIFICATION_ID, notif)
             }
-        } catch (_: Throwable) {
+        } catch (e: Throwable) {
+            Log.w("GlintMedia", "startForeground failed", e)
             try {
                 val nm = getSystemService(NotificationManager::class.java)
                 nm?.notify(NOTIFICATION_ID, notif)
-            } catch (_: Throwable) {
+            } catch (fallbackError: Throwable) {
+                Log.w("GlintMedia", "notification fallback failed", fallbackError)
             }
         }
     }

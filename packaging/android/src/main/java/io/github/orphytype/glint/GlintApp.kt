@@ -15,6 +15,7 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import android.provider.Settings
+import android.util.Log
 import java.io.File
 import java.io.FileInputStream
 
@@ -171,7 +172,8 @@ class GlintApp : Application() {
                     } else {
                         startService(intent)
                     }
-                } catch (_: Throwable) {
+                } catch (e: Throwable) {
+                    Log.w("GlintMedia", "failed to start media service", e)
                 }
             }
         }
