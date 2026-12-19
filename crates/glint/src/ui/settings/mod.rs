@@ -478,6 +478,7 @@ fn entries(s: &State) -> Vec<Entry> {
         set(SetTab::Sound, S::Quality, Some(S::SetAudio)),
         set(SetTab::Sound, S::NormalizeVolume, Some(S::SetAudio)),
         set(SetTab::Sound, S::Crossfade, Some(S::SetAudio)),
+        set(SetTab::Sound, S::FadeTitle, Some(S::SetAudio)),
         set(SetTab::Sound, S::FckCensor, Some(S::SetBehavior)),
         set(SetTab::Sound, S::PlayOnLaunch, Some(S::SetBehavior)),
         set(SetTab::Sound, S::EqEnabled, Some(S::Equalizer)),
