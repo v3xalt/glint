@@ -5,6 +5,7 @@ use rune::{Tray, TrayEvent, TrayIcon, TrayItem, TraySpec};
 use ym_api::Track;
 
 use crate::i18n::{Lang, S};
+use crate::store::Repeat;
 
 macro_rules! dlog {
     ($($t:tt)*) => {
@@ -64,6 +65,15 @@ pub enum Command {
     Toggle,
     Next,
     Prev,
+    /// Toggle like on the playing track.
+    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
+    Like,
+    /// Toggle dislike on the playing track.
+    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
+    Dislike,
+    /// Cycle repeat mode: Off, All, One.
+    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
+    CycleRepeat,
     Stop,
     Seek(u64),
     MiniPlayer,
@@ -93,6 +103,9 @@ pub struct Playback<'a> {
     pub dur_ms: u64,
     pub has_next: bool,
     pub has_prev: bool,
+    pub liked: bool,
+    pub disliked: bool,
+    pub repeat: Repeat,
     pub window_visible: bool,
     pub mini_open: bool,
 }
@@ -131,6 +144,9 @@ struct Sent {
     track: Option<String>,
     status: Status,
     can_next: bool,
+    liked: bool,
+    disliked: bool,
+    repeat: Repeat,
     timeline: Option<Timeline>,
     lang: Lang,
     menu: MenuState,
@@ -140,7 +156,19 @@ struct Sent {
 
 impl Sent {
     fn new(lang: Lang) -> Sent {
-        Sent { track: None, status: Status::Closed, can_next: false, timeline: None, lang, menu: MenuState::default(), tip: tooltip(None), head: heading(None) }
+        Sent {
+            track: None,
+            status: Status::Closed,
+            can_next: false,
+            liked: false,
+            disliked: false,
+            repeat: Repeat::Off,
+            timeline: None,
+            lang,
+            menu: MenuState::default(),
+            tip: tooltip(None),
+            head: heading(None),
+        }
     }
 
     fn record(&mut self, plan: Plan, now: &Playback<'_>, lang: Lang, at: Instant) {
@@ -152,6 +180,9 @@ impl Sent {
         }
         self.status = now.status();
         self.can_next = now.has_next;
+        self.liked = now.liked;
+        self.disliked = now.disliked;
+        self.repeat = now.repeat;
         if plan.timeline {
             self.timeline = Some(Timeline { pos_ms: now.pos_ms, dur_ms: now.dur_ms, at });
         }
@@ -167,6 +198,8 @@ struct Plan {
     meta: bool,
     status: bool,
     buttons: bool,
+    /// The like state and repeat mode for the Android media session and notification.
+    extras: bool,
     timeline: bool,
     tray: bool,
 }
@@ -186,6 +219,7 @@ fn plan(sent: &Sent, now: &Playback<'_>, lang: Lang, at: Instant) -> Plan {
         meta,
         status: status != sent.status,
         buttons: now.track.is_some() && (meta || sent.can_next != now.has_next),
+        extras: meta || sent.liked != now.liked || sent.disliked != now.disliked || sent.repeat != now.repeat,
         timeline,
         tray: meta || lang != sent.lang || now.menu() != sent.menu,
     }
@@ -397,6 +431,10 @@ impl Desktop {
             }
             if plan.buttons {
                 session.buttons(now.has_next);
+            }
+            #[cfg(target_os = "android")]
+            if plan.extras {
+                session.like_repeat(now.liked, now.disliked, now.repeat);
             }
             if plan.timeline {
                 session.timeline(now.pos_ms, now.dur_ms);

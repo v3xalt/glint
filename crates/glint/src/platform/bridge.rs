@@ -51,15 +51,19 @@ impl State {
             self.open_yandex_url(&url);
         }
         let p = &self.player;
+        let track = p.index.and_then(|i| p.queue.get(i));
         let window_visible = self.app.as_ref().is_none_or(rune::AppHandle::is_visible);
         let view = Playback {
-            track: p.index.and_then(|i| p.queue.get(i)),
+            track,
             playing: p.playing,
             loading: p.loading,
             pos_ms: p.pos_ms,
             dur_ms: p.dur_ms,
             has_next: self.can_next(),
             has_prev: self.can_prev(),
+            liked: track.is_some_and(|t| self.is_liked(&t.id)),
+            disliked: track.is_some_and(|t| self.is_disliked(&t.id)),
+            repeat: p.repeat,
             window_visible,
             mini_open: self.mini_open,
         };
@@ -132,6 +136,17 @@ impl State {
             Command::Toggle => self.toggle_pause(),
             Command::Next if loaded => self.next(),
             Command::Prev if loaded => self.prev(),
+            Command::Like if loaded => {
+                if let Some(track) = self.current().cloned() {
+                    self.toggle_like(&track);
+                }
+            }
+            Command::Dislike if loaded => {
+                if let Some(track) = self.current().cloned() {
+                    self.toggle_dislike(&track);
+                }
+            }
+            Command::CycleRepeat => self.cycle_repeat(),
             Command::Stop if loaded => {
                 if self.player.playing {
                     self.toggle_pause();

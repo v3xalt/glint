@@ -6,6 +6,7 @@ use ym_api::Track;
 use ym_audio::Engine;
 
 use crate::platform::{Command, Status};
+use crate::store::Repeat;
 
 static ENGINE: Mutex<Weak<Engine>> = Mutex::new(Weak::new());
 
@@ -82,9 +83,59 @@ pub extern "system" fn Java_io_github_orphytype_glint_GlintMediaService_nativeOn
         5 => Command::Prev,
         6 => Command::Stop,
         7 => Command::Seek(arg.max(0) as u64),
+        9 => Command::Like,
+        10 => Command::CycleRepeat,
+        11 => Command::Dislike,
         _ => return,
     };
     dispatch(cmd);
+}
+
+unsafe fn log_warning(env: *mut jni_sys::JNIEnv, msg: &str) {
+    unsafe {
+        let Some(find_class) = (**env).FindClass else { return };
+        let Some(get_static) = (**env).GetStaticMethodID else { return };
+        let Some(new_utf) = (**env).NewStringUTF else { return };
+        let Some(call_static_int) = (**env).CallStaticIntMethod else { return };
+        let cls = find_class(env, b"android/util/Log\0".as_ptr().cast::<c_char>());
+        if cls.is_null() {
+            if let Some(exc_clear) = (**env).ExceptionClear {
+                exc_clear(env);
+            }
+            return;
+        }
+        let mid = get_static(env, cls, b"w\0".as_ptr().cast::<c_char>(), b"(Ljava/lang/String;Ljava/lang/String;)I\0".as_ptr().cast::<c_char>());
+        if !mid.is_null() {
+            let tag = new_utf(env, b"GlintMedia\0".as_ptr().cast::<c_char>());
+            let clean = msg.replace('\0', "");
+            let text = match CString::new(clean) {
+                Ok(cstr) => new_utf(env, cstr.as_ptr()),
+                Err(_) => std::ptr::null_mut(),
+            };
+            if !tag.is_null() && !text.is_null() {
+                let _ = call_static_int(env, cls, mid, tag, text);
+            }
+            if let Some(exc_check) = (**env).ExceptionCheck
+                && exc_check(env) != 0
+                && let Some(exc_clear) = (**env).ExceptionClear
+            {
+                exc_clear(env);
+            }
+            if let Some(del_local) = (**env).DeleteLocalRef {
+                if !tag.is_null() {
+                    del_local(env, tag as jni_sys::jobject);
+                }
+                if !text.is_null() {
+                    del_local(env, text as jni_sys::jobject);
+                }
+            }
+        } else if let Some(exc_clear) = (**env).ExceptionClear {
+            exc_clear(env);
+        }
+        if let Some(del_local) = (**env).DeleteLocalRef {
+            del_local(env, cls as jni_sys::jobject);
+        }
+    }
 }
 
 fn with_app_jni(f: impl FnOnce(*mut jni_sys::JNIEnv, jni_sys::jobject, jni_sys::jclass)) {
@@ -120,6 +171,7 @@ fn with_app_jni(f: impl FnOnce(*mut jni_sys::JNIEnv, jni_sys::jobject, jni_sys::
                     && let Some(exc_clear) = (**env).ExceptionClear
                 {
                     exc_clear(env);
+                    log_warning(env, "JNI exception in Android media bridge");
                 }
                 if let Some(del_local) = (**env).DeleteLocalRef {
                     del_local(env, cls as jni_sys::jobject);
@@ -150,6 +202,9 @@ pub struct AndroidSession {
     playing: bool,
     pos_ms: u64,
     can_next: bool,
+    liked: bool,
+    disliked: bool,
+    repeat: i32,
 }
 
 impl AndroidSession {
@@ -157,20 +212,25 @@ impl AndroidSession {
         if let Ok(mut g) = sink_cell().lock() {
             *g = Some(on_command);
         }
-        Some(Self { current_id: None, playing: false, pos_ms: 0, can_next: true })
+        Some(Self { current_id: None, playing: false, pos_ms: 0, can_next: true, liked: false, disliked: false, repeat: 0 })
     }
 
     fn push_state(&self) {
         let playing: jni_sys::jint = i32::from(self.playing);
         let pos: jni_sys::jlong = self.pos_ms as jni_sys::jlong;
         let can_next: jni_sys::jint = i32::from(self.can_next);
+        let liked: jni_sys::jint = i32::from(self.liked);
+        let disliked: jni_sys::jint = i32::from(self.disliked);
+        let repeat: jni_sys::jint = self.repeat;
         with_app_jni(|env, app, cls| unsafe {
             let Some(get_mid) = (**env).GetMethodID else { return };
             let Some(call_void) = (**env).CallVoidMethod else { return };
-            let mid = get_mid(env, cls, b"mediaUpdateState\0".as_ptr().cast::<c_char>(), b"(ZJZ)V\0".as_ptr().cast::<c_char>());
-            if !mid.is_null() {
-                call_void(env, app, mid, playing, pos, can_next);
+            let mid = get_mid(env, cls, b"mediaUpdateState\0".as_ptr().cast::<c_char>(), b"(ZJZZZI)V\0".as_ptr().cast::<c_char>());
+            if mid.is_null() {
+                log_warning(env, "mediaUpdateState method missing");
+                return;
             }
+            call_void(env, app, mid, playing, pos, can_next, liked, disliked, repeat);
         });
     }
 
@@ -185,6 +245,7 @@ impl AndroidSession {
             let Some(call_void) = (**env).CallVoidMethod else { return };
             let mid = get_mid(env, cls, b"mediaUpdateTrack\0".as_ptr().cast::<c_char>(), b"(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;J)V\0".as_ptr().cast::<c_char>());
             if mid.is_null() {
+                log_warning(env, "mediaUpdateTrack method missing");
                 return;
             }
             let j_title = to_jstring(env, &title);
@@ -211,13 +272,18 @@ impl AndroidSession {
         self.current_id = None;
         self.playing = false;
         self.pos_ms = 0;
+        self.liked = false;
+        self.disliked = false;
+        self.repeat = 0;
         with_app_jni(|env, app, cls| unsafe {
             let Some(get_mid) = (**env).GetMethodID else { return };
             let Some(call_void) = (**env).CallVoidMethod else { return };
             let mid = get_mid(env, cls, b"mediaClear\0".as_ptr().cast::<c_char>(), b"()V\0".as_ptr().cast::<c_char>());
-            if !mid.is_null() {
-                call_void(env, app, mid);
+            if mid.is_null() {
+                log_warning(env, "mediaClear method missing");
+                return;
             }
+            call_void(env, app, mid);
         });
     }
 
@@ -232,6 +298,20 @@ impl AndroidSession {
     pub fn buttons(&mut self, has_next: bool) {
         if self.can_next != has_next {
             self.can_next = has_next;
+            self.push_state();
+        }
+    }
+
+    pub fn like_repeat(&mut self, liked: bool, disliked: bool, repeat: Repeat) {
+        let repeat = match repeat {
+            Repeat::Off => 0,
+            Repeat::All => 1,
+            Repeat::One => 2,
+        };
+        if self.liked != liked || self.disliked != disliked || self.repeat != repeat {
+            self.liked = liked;
+            self.disliked = disliked;
+            self.repeat = repeat;
             self.push_state();
         }
     }
@@ -252,6 +332,7 @@ impl AndroidSession {
             let Some(set_region) = (**env).SetByteArrayRegion else { return };
             let mid = get_mid(env, cls, b"mediaUpdateCover\0".as_ptr().cast::<c_char>(), b"([B)V\0".as_ptr().cast::<c_char>());
             if mid.is_null() {
+                log_warning(env, "mediaUpdateCover method missing");
                 return;
             }
             let len = png.len() as jni_sys::jsize;
