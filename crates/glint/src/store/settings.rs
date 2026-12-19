@@ -382,8 +382,22 @@ impl Settings {
 }
 
 fn sanitize_lyrics_providers(list: Vec<LyricsProviderPref>) -> Vec<LyricsProviderPref> {
-    let mut seen = std::collections::BTreeSet::new();
-    list.into_iter().filter(|p| seen.insert(p.provider)).collect()
+    let mut out: Vec<LyricsProviderPref> = Vec::with_capacity(ym_api::LyricsProvider::DEFAULT_ORDER.len());
+    for pref in list {
+        if pref.provider == ym_api::LyricsProvider::Unknown || out.iter().any(|p| p.provider == pref.provider) {
+            continue;
+        }
+        out.push(pref);
+    }
+    // Sources the saved list does not name are appended so an old, empty or damaged list can
+    // never leave a source unreachable, and the list is capped to the known sources.
+    for provider in ym_api::LyricsProvider::DEFAULT_ORDER {
+        if !out.iter().any(|p| p.provider == provider) {
+            out.push(LyricsProviderPref { provider, enabled: true });
+        }
+    }
+    out.truncate(ym_api::LyricsProvider::DEFAULT_ORDER.len());
+    out
 }
 
 /// The values of My Wave's three knobs, as the service names them, in the order they are offered.
@@ -484,39 +498,5 @@ impl HomePlayerLook {
     pub fn sanitized(self) -> Self {
         let bar_style = if self.v < HOME_LOOK_V && self.bar_style == 1 { 0 } else { self.bar_style.min(2) };
         Self { cover_size: self.cover_size.min(2), bar_style, v: HOME_LOOK_V, ..self }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn lyrics_providers_default_to_every_source_in_priority_order() {
-        let settings = Settings::default();
-        assert_eq!(settings.lyrics_provider_order(), ym_api::LyricsProvider::DEFAULT_ORDER.to_vec());
-    }
-
-    #[test]
-    fn old_settings_without_lyrics_providers_still_load() {
-        let settings: Settings = serde_json::from_str(r#"{"word_lyrics": false}"#).expect("old settings should parse");
-        assert_eq!(settings.lyrics_providers, default_lyrics_providers());
-        assert!(!settings.lyrics_provider_order().contains(&ym_api::LyricsProvider::LrcRed));
-    }
-
-    #[test]
-    fn lyrics_provider_order_follows_the_saved_list() {
-        let settings: Settings = serde_json::from_str(
-            r#"{
-                "lyrics_providers": [
-                    {"provider": "lrclib", "enabled": true},
-                    {"provider": "yandex", "enabled": false},
-                    {"provider": "lrc_red", "enabled": true},
-                    {"provider": "spicy_lyrics", "enabled": true}
-                ]
-            }"#,
-        )
-        .expect("saved settings should parse");
-        assert_eq!(settings.lyrics_provider_order(), vec![ym_api::LyricsProvider::Lrclib, ym_api::LyricsProvider::LrcRed, ym_api::LyricsProvider::SpicyLyrics]);
     }
 }

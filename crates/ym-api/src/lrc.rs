@@ -87,7 +87,7 @@ pub enum LyricsSource {
 
 /// A lyrics source that can be switched on or off and moved up or down the list. The order is
 /// the priority: the first source with lyrics of the best quality wins.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default, Deserialize, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum LyricsProvider {
     #[default]
@@ -96,6 +96,9 @@ pub enum LyricsProvider {
     LrcRed,
     SpicyLyrics,
     Musixmatch,
+    /// A source this build does not know, so one unknown name cannot wipe the user's settings.
+    #[serde(other)]
+    Unknown,
 }
 
 impl LyricsProvider {

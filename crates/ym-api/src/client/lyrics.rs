@@ -48,10 +48,11 @@ impl Client {
         let mut best_synced: Option<Lyrics> = None;
         let mut best_plain: Option<Lyrics> = None;
 
+        let want_word = self.inner.lrcred_ua.read().unwrap_or_else(PoisonError::into_inner).is_some();
         let want_ym = on(LyricsProvider::Yandex);
-        let want_lrcred = on(LyricsProvider::LrcRed);
-        let want_spicy = on(LyricsProvider::SpicyLyrics);
-        let want_mxm = on(LyricsProvider::Musixmatch);
+        let want_lrcred = want_word && on(LyricsProvider::LrcRed);
+        let want_spicy = want_word && on(LyricsProvider::SpicyLyrics);
+        let want_mxm = want_word && on(LyricsProvider::Musixmatch);
         let want_lrclib = on(LyricsProvider::Lrclib);
         // LRCLIB is normally the last fallback, but the first round follows the configured
         // order: when LRCLIB is ahead of Yandex Music, LRCLIB is asked first and Yandex waits.
