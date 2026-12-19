@@ -1,7 +1,7 @@
 use rune::{Cursor, Drag, El, Tx, col, el, icon, row};
 use ym_audio::{BANDS, MAX_GAIN_DB};
 
-use super::{ROW_PAD, figure, group, is_desktop_ui, item, item_below, item_responsive, segmented, toggle};
+use super::{ROW_PAD, figure, group, is_desktop_ui, item, item_below, item_responsive, segmented, toggle, toggle_enabled};
 use crate::app::{Popover, State};
 use crate::i18n::{Lang, S};
 use crate::store::{MiniStyle, PlayerLayout, QualityPref};
@@ -234,6 +234,7 @@ fn provider_name(provider: ym_api::LyricsProvider, lang: Lang) -> &'static str {
         ym_api::LyricsProvider::SpicyLyrics => S::ProviderSpicyLyrics,
         ym_api::LyricsProvider::Musixmatch => S::ProviderMusixmatch,
         ym_api::LyricsProvider::Lrclib => S::ProviderLrclib,
+        ym_api::LyricsProvider::Unknown => S::ProviderUnknown,
     };
     name.get(lang)
 }
@@ -253,7 +254,8 @@ fn lyrics_sources(s: &State, k: &rune_kit::Kit) -> El {
     for idx in 0..count {
         let pref = s.settings.lyrics_providers[idx];
         let name = provider_name(pref.provider, lang);
-        let enabled = toggle(k, pref.enabled, name, move |s| {
+        let off = pref.provider == ym_api::LyricsProvider::LrcRed && !s.settings.word_lyrics;
+        let enabled = toggle_enabled(k, pref.enabled, !off, name, move |s| {
             if let Some(p) = s.settings.lyrics_providers.get_mut(idx) {
                 p.enabled = !p.enabled;
             }
@@ -261,7 +263,7 @@ fn lyrics_sources(s: &State, k: &rune_kit::Kit) -> El {
         });
         let up_label = S::LyricsMoveUp.get(lang);
         let down_label = S::LyricsMoveDown.get(lang);
-        let up = if idx > 0 {
+        let up = if idx > 0 && !off {
             kit::quiet_btn(format!("lyrics-up-{idx}"), &icons::TREND_UP, 12.0, size, th::text2(), up_label).on_press(move |s: &mut State| {
                 s.settings.lyrics_providers.swap(idx, idx - 1);
                 change_lyrics_sources(s);
@@ -269,7 +271,7 @@ fn lyrics_sources(s: &State, k: &rune_kit::Kit) -> El {
         } else {
             kit::quiet_off(format!("lyrics-up-{idx}"), &icons::TREND_UP, 12.0, size, up_label)
         };
-        let down = if idx + 1 < count {
+        let down = if idx + 1 < count && !off {
             kit::quiet_btn(format!("lyrics-down-{idx}"), &icons::TREND_DOWN, 12.0, size, th::text2(), down_label).on_press(move |s: &mut State| {
                 s.settings.lyrics_providers.swap(idx, idx + 1);
                 change_lyrics_sources(s);

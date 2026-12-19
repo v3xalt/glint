@@ -479,6 +479,7 @@ strings! {
     ProviderLrcRed => "lrc.red", "lrc.red";
     ProviderSpicyLyrics => "Spicy Lyrics", "Spicy Lyrics";
     ProviderMusixmatch => "Musixmatch", "Musixmatch";
+    ProviderUnknown => "Unknown source", "Неизвестный источник";
     Autostart => "Open at login", "Запуск с системой";
     AutostartHidden => "Start in tray", "Запускать в трее";
     Backdrop => "Your picture", "Своя картинка";

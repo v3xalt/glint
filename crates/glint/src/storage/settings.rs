@@ -359,8 +359,22 @@ impl Settings {
 }
 
 fn sanitize_lyrics_providers(list: Vec<LyricsProviderPref>) -> Vec<LyricsProviderPref> {
-    let mut seen = std::collections::BTreeSet::new();
-    list.into_iter().filter(|p| seen.insert(p.provider)).collect()
+    let mut out: Vec<LyricsProviderPref> = Vec::with_capacity(ym_api::LyricsProvider::DEFAULT_ORDER.len());
+    for pref in list {
+        if pref.provider == ym_api::LyricsProvider::Unknown || out.iter().any(|p| p.provider == pref.provider) {
+            continue;
+        }
+        out.push(pref);
+    }
+    // Sources the saved list does not name are appended so an old, empty or damaged list can
+    // never leave a source unreachable, and the list is capped to the known sources.
+    for provider in ym_api::LyricsProvider::DEFAULT_ORDER {
+        if !out.iter().any(|p| p.provider == provider) {
+            out.push(LyricsProviderPref { provider, enabled: true });
+        }
+    }
+    out.truncate(ym_api::LyricsProvider::DEFAULT_ORDER.len());
+    out
 }
 
 const WAVE_DIVERSITY: [&str; 4] = ["default", "favorite", "discover", "popular"];
