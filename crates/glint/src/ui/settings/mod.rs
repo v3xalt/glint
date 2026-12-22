@@ -489,7 +489,12 @@ fn entries(s: &State) -> Vec<Entry> {
         v.push(set(SetTab::Sound, S::EqPreset, Some(S::Equalizer)));
     }
 
-    v.extend([page(SetTab::Player), set(SetTab::Player, S::Effects, Some(S::SetPlayerScreen)), set(SetTab::Player, S::Backdrop, Some(S::SetPlayerScreen))]);
+    v.extend([
+        page(SetTab::Player),
+        set(SetTab::Player, S::WaveStyleLabel, None),
+        set(SetTab::Player, S::Effects, Some(S::SetPlayerScreen)),
+        set(SetTab::Player, S::Backdrop, Some(S::SetPlayerScreen)),
+    ]);
     if desktop {
         v.push(set(SetTab::Player, S::PlayerLayout, Some(S::SetPlayerScreen)));
     }
@@ -824,6 +829,7 @@ fn player_changed(s: &State) -> bool {
     menu::look_changed(s)
         || st.home_look != d.home_look
         || st.wave_look != d.wave_look
+        || st.wave_style != d.wave_style
         || st.player_layout != d.player_layout
         || st.word_lyrics != d.word_lyrics
         || st.mini_style != d.mini_style
@@ -838,6 +844,7 @@ fn reset_player(s: &mut State) {
     menu::reset_look(s);
     s.settings.home_look = d.home_look;
     s.settings.wave_look = d.wave_look;
+    s.settings.wave_style = d.wave_style;
     s.settings.player_layout = d.player_layout;
     s.settings.word_lyrics = d.word_lyrics;
     s.settings.mini_style = d.mini_style;

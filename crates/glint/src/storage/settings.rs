@@ -187,6 +187,7 @@ pub struct Settings {
     pub wave: String,
     pub wave_tunes: std::collections::BTreeMap<String, WaveTune>,
     pub wave_look: WaveLook,
+    pub wave_style: WaveStyle,
     pub home_look: HomePlayerLook,
     pub show_tray: bool,
     pub auto_update: bool,
@@ -253,6 +254,7 @@ impl Default for Settings {
             wave: "onyourwave".into(),
             wave_tunes: std::collections::BTreeMap::new(),
             wave_look: WaveLook::default(),
+            wave_style: WaveStyle::default(),
             home_look: HomePlayerLook::default(),
             show_tray: true,
             auto_update: true,
@@ -322,6 +324,7 @@ impl Settings {
         self.pinned.truncate(24);
         crate::keys::sanitize(&mut self.keys);
         self.wave_look = WaveLook { form: if self.wave_look.form < WAVE_FORMS { self.wave_look.form } else { 0 }, print: self.wave_look.print.min(WAVE_PRINTS - 1) };
+        self.wave_style = self.wave_style.sanitized();
         self.home_look = self.home_look.sanitized();
         self.wave_tunes.retain(|id, t| {
             *t = t.sanitized();
@@ -380,6 +383,34 @@ impl WaveTune {
 
 const WAVE_FORMS: u8 = 4;
 const WAVE_PRINTS: u8 = 4;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum WaveStyle {
+    #[default]
+    Classic,
+    Rings,
+    Dither,
+    #[serde(other)]
+    Unknown,
+}
+
+impl WaveStyle {
+    pub fn sanitized(self) -> WaveStyle {
+        match self {
+            WaveStyle::Classic | WaveStyle::Unknown => WaveStyle::Classic,
+            WaveStyle::Rings => WaveStyle::Rings,
+            WaveStyle::Dither => WaveStyle::Dither,
+        }
+    }
+
+    pub fn shader_value(self) -> i32 {
+        match self {
+            WaveStyle::Classic | WaveStyle::Unknown => 0,
+            WaveStyle::Rings => 1,
+            WaveStyle::Dither => 2,
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(default)]

@@ -190,6 +190,176 @@ fn wave_print(print: i32, col: vec3<f32>, p: vec2<f32>, k: f32, size: f32, seed:
     return mix(paper, dots, m);
 }
 
+fn wave_ui_safe_zone(p: vec2<f32>) -> f32 {
+    let sx = 1.0 - smoothstep(0.22, 0.86, abs(p.x));
+    let sy = smoothstep(0.02, 0.30, p.y) * (1.0 - smoothstep(0.95, 1.40, p.y));
+    return 1.0 - 0.72 * sx * sy;
+}
+
+fn wave_rings(
+    uv: vec2<f32>,
+    p0: vec4<f32>,
+    p1: vec4<f32>,
+    p2: vec4<f32>,
+    ink_v: vec4<f32>,
+    audio: vec3<f32>,
+    loud: f32,
+    edge_fade: f32,
+    shadow: vec3<f32>,
+    wash: vec3<f32>,
+    crest: vec3<f32>,
+    px_scale: f32,
+    light: bool,
+) -> vec4<f32> {
+    let _p_unused = p0.x + p1.x + p2.x + loud + px_scale;
+    let bass = audio.x;
+    let kick = audio.y;
+    let energy = clamp(ink_v.w, 0.0, 1.0);
+
+    let l_len = max(length(ink_v.xy), 1e-4);
+    let l1 = ink_v.xy / l_len;
+    let lz = ink_v.z;
+    let l2 = vec2<f32>(-0.5 * l1.x - 0.8660254 * l1.y, 0.8660254 * l1.x - 0.5 * l1.y);
+    let l3 = vec2<f32>(-0.5 * l1.x + 0.8660254 * l1.y, -0.8660254 * l1.x - 0.5 * l1.y);
+    let l4 = vec2<f32>(0.8660254 * l1.x + 0.5 * l1.y, -0.5 * l1.x + 0.8660254 * l1.y);
+
+    let zoom = 2.42 - 0.07 * bass - 0.03 * kick;
+    let p = (uv - vec2<f32>(0.50, 0.48)) * zoom;
+    let rad2 = dot(p, p);
+    let rad = sqrt(rad2 + 1e-6);
+    let normal = p / max(rad, 0.04);
+
+    let field_env = 1.0 - smoothstep(0.84, 1.38, rad);
+    let ui_safe = wave_ui_safe_zone(p);
+    let body_fade = field_env * edge_fade * (0.64 + 0.36 * ui_safe);
+    let crest_fade = field_env * edge_fade * ui_safe;
+
+    // 4 concentric full-circle acoustic ripples with progressive depth-of-field softness.
+    let r0 = 0.44 + 0.022 * bass + 0.016 * kick;
+    let r1 = 0.65 + 0.030 * bass + 0.022 * kick;
+    let r2 = 0.88 + 0.038 * bass + 0.028 * kick;
+    let r3 = 1.13 + 0.044 * bass + 0.032 * kick;
+
+    let rb0 = asym_ridge(rad - r0, 1.0, 0.014, 0.115, 0.038);
+    let rb1 = asym_ridge(rad - r1, 1.0, 0.022, 0.145, 0.056);
+    let rb2 = asym_ridge(rad - r2, 1.0, 0.034, 0.180, 0.082);
+    let rb3 = asym_ridge(rad - r3, 1.0, 0.050, 0.220, 0.115);
+
+    // Directional specular crescent shading inspired by Classic's asym_ridge lighting.
+    let ndl0 = dot(normal, l1);
+    let ndl1 = dot(normal, l2);
+    let ndl2 = dot(normal, l3);
+    let ndl3 = dot(normal, l4);
+
+    let rim0 = smoothstep(-0.34, 0.82, ndl0 + 0.12 * lz);
+    let rim1 = smoothstep(-0.38, 0.80, ndl1);
+    let rim2 = smoothstep(-0.42, 0.78, ndl2);
+    let rim3 = smoothstep(-0.44, 0.76, ndl3);
+
+    let spec0 = pow(clamp(ndl0 * 0.5 + 0.5, 0.0, 1.0), 3.0);
+    let spec1 = pow(clamp(ndl1 * 0.5 + 0.5, 0.0, 1.0), 2.6);
+    let spec2 = pow(clamp(ndl2 * 0.5 + 0.5, 0.0, 1.0), 2.2);
+    let spec3 = pow(clamp(ndl3 * 0.5 + 0.5, 0.0, 1.0), 1.9);
+
+    let core_glow = exp(-rad2 * 1.85) * (0.30 + 0.09 * bass + 0.07 * kick);
+    let ring_body = rb0.y * (0.14 + 0.44 * rim0) * 0.72
+        + rb1.y * (0.12 + 0.38 * rim1) * 0.58
+        + rb2.y * (0.10 + 0.32 * rim2) * 0.44
+        + rb3.y * (0.08 + 0.26 * rim3) * 0.30;
+
+    let wash_bg = 0.01 + 0.24 * smoothstep(0.05, 0.95, uv.x);
+    let body = clamp(max(core_glow * 0.82, ring_body) + _p_unused * 0.0, 0.0, 1.0);
+    let density = clamp((wash_bg + (1.0 - wash_bg) * body) * body_fade, 0.0, 1.0);
+
+    let creases = rb0.x * spec0 * 0.84
+        + rb1.x * spec1 * 0.62
+        + rb2.x * spec2 * 0.42
+        + rb3.x * spec3 * 0.24;
+    let blooms = rb0.y * rim0 * 0.24
+        + rb1.y * rim1 * 0.19
+        + rb2.y * rim2 * 0.14
+        + rb3.y * rim3 * 0.09;
+
+    let sheen_raw = (creases + blooms + core_glow * 0.22) * (0.88 + 0.14 * energy + 0.08 * kick);
+    let sheen_amt = (1.0 - exp(-sheen_raw * 1.15)) * select(0.76, 0.66, light);
+    let sheen = clamp(sheen_amt * crest_fade, 0.0, max(density, 0.0));
+
+    let rgb = clamp(shadow * (1.0 - density) + wash * (density - sheen) + crest * sheen, vec3<f32>(0.0), vec3<f32>(1.0));
+    let cov = clamp(smoothstep(0.0, 0.10, density + sheen * 0.80) * 0.96, 0.0, 1.0);
+    return vec4<f32>(rgb, cov);
+}
+
+fn wave_dither(
+    frag_p: vec2<f32>,
+    rect_xy: vec2<f32>,
+    focal: vec2<f32>,
+    ref_size: vec2<f32>,
+    zoom_in: f32,
+    p0: vec4<f32>,
+    p1: vec4<f32>,
+    p2: vec4<f32>,
+    ink_v: vec4<f32>,
+    audio: vec3<f32>,
+    edge_fade_raw: f32,
+    shadow: vec3<f32>,
+    wash: vec3<f32>,
+    crest: vec3<f32>,
+    k: f32,
+    light: bool,
+) -> vec4<f32> {
+    let bass = audio.x;
+    let kick = audio.y;
+    let energy = clamp(ink_v.w, 0.0, 1.0);
+
+    // Refined mezzotint print cell scale.
+    let cell = max(2.0, round(2.2 * k));
+    let cell_idx = floor((frag_p - rect_xy) / cell);
+    let cell_p = (cell_idx + 0.5) * cell + rect_xy;
+    let thr = bayer8(cell_idx);
+
+    let uv_q = (cell_p - focal) / (ref_size * zoom_in) + vec2<f32>(0.50, 0.48);
+    let p_q = (uv_q - vec2<f32>(0.50, 0.48)) * (2.48 - 0.08 * energy);
+    let rad_q = length(p_q);
+
+    // Reuse sculpted Classic wave_material silhouette for editorial print dithering.
+    let mat = wave_material(uv_q, p0, p1, p2, ink_v);
+    let radial_fade = 1.0 - smoothstep(0.76, 1.32, rad_q);
+    let fade = edge_fade_raw * radial_fade;
+    let ui_safe = wave_ui_safe_zone(p_q);
+
+    let density = clamp(mat.x * fade * (0.72 + 0.28 * ui_safe) * (0.94 + 0.06 * bass), 0.0, 1.0);
+    let sheen_cap = 0.24 + 0.76 * ui_safe;
+    let sheen = clamp(mat.y * fade * sheen_cap * (0.92 + 0.10 * kick), 0.0, max(density, 0.0));
+
+    // Low-contrast, velvety tonal steps derived from shadow / wash / crest.
+    let crest_soft = mix(wash, crest, select(0.62, 0.54, light) * sheen_cap);
+    let tone = clamp(density * 0.62 + sheen * 0.58, 0.0, 1.0);
+
+    let c0 = shadow;
+    let c1 = mix(shadow, wash, 0.42);
+    let c2 = mix(shadow, wash, 0.82);
+    let c3 = mix(wash, crest_soft, 0.78);
+
+    let scaled = clamp(tone * 3.0, 0.0, 3.0);
+    let base_i = i32(floor(scaled));
+    let frac = scaled - floor(scaled);
+    let stop = min(base_i + select(0, 1, frac > thr), 3);
+
+    var rgb = c0;
+    if (stop == 1) {
+        rgb = c1;
+    } else if (stop == 2) {
+        rgb = c2;
+    } else if (stop >= 3) {
+        rgb = c3;
+    }
+
+    // Let dark background (alpha = 0) breathe cleanly between outer dots with no dark box halo.
+    let dot_mask = smoothstep(0.06, 0.48, density + sheen * 0.35);
+    let cov = select(0.0, 1.0, dot_mask > thr) * smoothstep(0.02, 0.14, fade) * select(0.90, 0.84, light);
+    return vec4<f32>(clamp(rgb, vec3<f32>(0.0), vec3<f32>(1.0)), cov);
+}
+
 @fragment
 fn fs_wave_stage(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
     let p = frag.xy;
@@ -228,13 +398,35 @@ fn fs_wave_stage(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
     let zoom = max(u.region.w, 0.35);
     let uv = (p - focal) / (ref_size * zoom) + vec2<f32>(0.50, 0.48);
 
-    let m = wave_material(uv, u.p0, u.p1, u.p2, u.ink) * edge_fade;
     let shadow = u.p3.rgb;
     let wash = u.tint.rgb;
     let crest = u.p4.rgb;
+    let print_packed = i32(round(u.tint.w));
+    let print = print_packed & 7;
+    let wave_style = f32(print_packed >> 3);
+
+    if (wave_style >= 0.5 && wave_style < 1.5) {
+        let px_scale = 1.0 / max(min(ref_size.x, ref_size.y) * zoom, 1.0);
+        let out_r = wave_rings(uv, u.p0, u.p1, u.p2, u.ink, u.misc.xyz, u.region.z, edge_fade, shadow, wash, crest, px_scale, light);
+        let alpha = clip * out_r.a;
+        if (alpha <= 0.001) {
+            discard;
+        }
+        return out_px(work(out_r.rgb), alpha);
+    }
+
+    if (wave_style >= 1.5) {
+        let out_d = wave_dither(p, u.rect.xy, focal, ref_size, zoom, u.p0, u.p1, u.p2, u.ink, u.misc.xyz, edge_fade, shadow, wash, crest, k, light);
+        let alpha = clip * out_d.a;
+        if (alpha <= 0.001) {
+            discard;
+        }
+        return out_px(work(out_d.rgb), alpha);
+    }
+
+    let m = wave_material(uv, u.p0, u.p1, u.p2, u.ink) * edge_fade;
     var rgb = shadow * (1.0 - m.x) + wash * (m.x - m.y) + crest * m.y;
 
-    let print = i32(round(u.tint.w));
     if (print > 0) {
         rgb = wave_print(print, rgb, p, k, min(size.x, size.y), u.p4.w, light);
     } else {

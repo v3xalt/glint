@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 pub use downloads::{DownloadStore, DownloadedTrack};
 pub use settings::{
-    BackdropLook, LyricLook, MiniStyle, PinnedSetting, PlayerLayout, QualityPref, Repeat, Settings, SnowDensity, SnowStyle, StageLook, ThemeMode, WaveLook, WaveTune,
+    BackdropLook, LyricLook, MiniStyle, PinnedSetting, PlayerLayout, QualityPref, Repeat, Settings, SnowDensity, SnowStyle, StageLook, ThemeMode, WaveLook, WaveStyle, WaveTune,
 };
 pub use snapshots::{HomeSnapshot, LibrarySnapshot, PlaybackSnapshot};
 

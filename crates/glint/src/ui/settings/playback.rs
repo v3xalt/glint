@@ -4,7 +4,7 @@ use ym_audio::{BANDS, MAX_GAIN_DB};
 use super::{ROW_PAD, figure, group, is_desktop_ui, item, item_below, item_responsive, segmented, toggle};
 use crate::app::{Popover, State};
 use crate::i18n::{Lang, S};
-use crate::store::{MiniStyle, PlayerLayout, QualityPref};
+use crate::store::{MiniStyle, PlayerLayout, QualityPref, WaveStyle};
 use crate::theme::{self as th, veil};
 use crate::ui::{
     icons,
@@ -59,7 +59,8 @@ pub(super) fn sound(s: &State, k: &rune_kit::Kit) -> Vec<El> {
 }
 
 fn home_player_group(s: &State, k: &rune_kit::Kit) -> El {
-    let ru = s.lang == Lang::Ru;
+    let lang = s.lang;
+    let ru = lang == Lang::Ru;
     let mobile = kit::is_mobile();
     let sizes: [&str; 3] = if ru { ["Малая", "Средняя", "Крупная"] } else { ["Small", "Medium", "Large"] };
     let styles: [&str; 3] = if ru { ["Стекло", "Минимал", "Плотный"] } else { ["Glass", "Minimal", "Solid"] };
@@ -68,12 +69,23 @@ fn home_player_group(s: &State, k: &rune_kit::Kit) -> El {
         s.settings.home_look.cover_size = i as u8;
         s.mark_settings_dirty();
     });
+    let wave_styles = [WaveStyle::Classic, WaveStyle::Rings, WaveStyle::Dither];
+    let wave_cur = s.settings.wave_style.sanitized();
+    let wave_ctl = segmented(
+        k,
+        &[S::WaveStyleClassic.get(lang), S::WaveStyleRings.get(lang), S::WaveStyleDither.get(lang)],
+        wave_styles.iter().position(|w| *w == wave_cur).unwrap_or(0),
+        move |s, i| {
+            s.settings.wave_style = wave_styles[i];
+            s.mark_settings_dirty();
+        },
+    );
     let style_ctl = segmented(k, &styles, usize::from(s.settings.home_look.bar_style.min(2)), |s, i| {
         s.settings.home_look.bar_style = i as u8;
         s.mark_settings_dirty();
     });
 
-    let mut rows = vec![item_responsive(if ru { "Размер обложки" } else { "Cover size" }, None, size_ctl)];
+    let mut rows = vec![item_responsive(if ru { "Размер обложки" } else { "Cover size" }, None, size_ctl), item_responsive(S::WaveStyleLabel.get(lang), None, wave_ctl)];
     if mobile {
         rows.push(item_responsive(if ru { "Стиль кнопок" } else { "Controls style" }, None, style_ctl));
         rows.push(item(

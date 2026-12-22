@@ -627,6 +627,10 @@ strings! {
     SnowFlakes => "Snowflakes", "Снежинки";
     SnowMixed => "Mixed", "Смешанный";
     SnowDots => "Snow", "Снег";
+    WaveStyleLabel => "Wave style", "Стиль волны";
+    WaveStyleClassic => "Classic", "Обычная";
+    WaveStyleRings => "Rings", "Кольца";
+    WaveStyleDither => "Dither", "Пиксели";
     ClearSnow => "Brush snow", "Смахнуть снег";
     DevAddSnow => "+5 min snow", "+5 мин снега";
     SnowDensityLabel => "Intensity", "Интенсивность";

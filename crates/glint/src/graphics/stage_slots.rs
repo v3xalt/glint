@@ -238,19 +238,17 @@ impl Gfx {
             u.p1 = [p_rot2.cos(), p_rot2.sin(), p_wrp0, p_wrp1];
             u.p2 = [p_wrp2, p_mod0.sin(), p_mod1.sin(), p_mod2.sin()];
             u.ink = [p_lit0.cos(), p_lit0.sin(), p_lit1.sin(), energy];
-            u.region = [
-                f32::from_bits(WAVE_FRAME[0].load(Ordering::Relaxed)),
-                fy,
-                f32::from_bits(WAVE_FRAME[2].load(Ordering::Relaxed)),
-                f32::from_bits(WAVE_FRAME[3].load(Ordering::Relaxed)),
-            ];
+            let (bass, kick, voice, loud) = if still { (0.0, 0.0, 0.0, 0.0) } else { (self.song.bass, self.song.kick, self.song.voice, self.song.loud) };
+            u.misc = [bass.clamp(0.0, 1.0), kick.clamp(0.0, 1.0), voice.clamp(0.0, 1.0), k];
+            u.region = [f32::from_bits(WAVE_FRAME[0].load(Ordering::Relaxed)), fy, loud.clamp(0.0, 1.0), f32::from_bits(WAVE_FRAME[3].load(Ordering::Relaxed))];
             let wf = self.wave_fade.clamp(0.0, 1.0);
             let wave_alpha = wf * wf * (3.0 - 2.0 * wf);
             u.p3 = rgb4(shadow, appear * wave_alpha);
             if !still && wf < 1.0 {
                 summary.moving = true;
             }
-            u.tint = rgb4(wash, print_mode as f32);
+            let wave_style = ctx.st.settings.wave_style.shader_value();
+            u.tint = rgb4(wash, (print_mode + wave_style * 8) as f32);
             u.p4 = rgb4(crest, seed as f32);
         } else {
             u.ink = rgb4(ctx.ink, 1.0);
