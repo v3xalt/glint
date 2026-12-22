@@ -12,13 +12,19 @@ use crate::eq::EqShared;
 
 pub(crate) const NO_SEEK: u64 = u64::MAX;
 const POLL_FRAMES: u32 = 32;
-const FADE_SECS: f32 = 0.012;
+const DEFAULT_FADE_SECS: f32 = 0.2;
+const MAX_FADE_SECS: f32 = 1.0;
 pub(crate) const SWITCH_FADE_SECS: f32 = 0.1;
 const VOLUME_SECS: f32 = 0.02;
+
+fn fade_step(seconds: f32, rate: f32) -> f32 {
+    if seconds <= 0.0 { f32::INFINITY } else { 1.0 / (seconds * rate.max(1.0)) }
+}
 
 pub(crate) struct Shared {
     pub paused: AtomicBool,
     pub volume: AtomicU32,
+    pub fade_secs: AtomicU32,
     pub track_gain: AtomicU32,
     pub next_track_gain: AtomicU32,
     pub crossfade_secs: AtomicU32,
@@ -35,6 +41,7 @@ impl Default for Shared {
         Shared {
             paused: AtomicBool::new(false),
             volume: AtomicU32::new(1f32.to_bits()),
+            fade_secs: AtomicU32::new(DEFAULT_FADE_SECS.to_bits()),
             track_gain: AtomicU32::new(1f32.to_bits()),
             next_track_gain: AtomicU32::new(1f32.to_bits()),
             crossfade_secs: AtomicU32::new(0),
@@ -45,6 +52,13 @@ impl Default for Shared {
             eq: EqShared::default(),
             tap: TapShared::default(),
         }
+    }
+}
+
+impl Shared {
+    pub(crate) fn fade_secs(&self) -> f32 {
+        let secs = f32::from_bits(self.fade_secs.load(Ordering::Relaxed));
+        if secs.is_finite() { secs.clamp(0.0, MAX_FADE_SECS) } else { DEFAULT_FADE_SECS }
     }
 }
 
@@ -61,7 +75,7 @@ impl SourceCtl {
     pub fn new(wake: Arc<dyn Fn() + Send + Sync>) -> SourceCtl {
         SourceCtl {
             stop: AtomicBool::new(false),
-            stop_fade_secs: AtomicU32::new(FADE_SECS.to_bits()),
+            stop_fade_secs: AtomicU32::new(DEFAULT_FADE_SECS.to_bits()),
             next: Mutex::new(None),
             joins: AtomicU32::new(0),
             finished: AtomicBool::new(false),
@@ -78,7 +92,8 @@ impl SourceCtl {
     }
 
     pub fn stop_with_fade(&self, seconds: f32) {
-        self.stop_fade_secs.store(seconds.max(FADE_SECS).to_bits(), Ordering::Release);
+        let secs = if seconds.is_finite() { seconds.clamp(0.0, MAX_FADE_SECS) } else { DEFAULT_FADE_SECS };
+        self.stop_fade_secs.store(secs.to_bits(), Ordering::Release);
         self.stop.store(true, Ordering::Release);
     }
 }
@@ -129,6 +144,7 @@ pub(crate) struct Playback {
 impl Playback {
     pub fn new(track: Track, ctl: Arc<SourceCtl>, shared: Arc<Shared>, start: Duration, fade_in_secs: f32) -> Playback {
         let rate = track.rate as f32;
+        let step = fade_step(fade_in_secs, rate);
         shared.tap.set_rate(track.rate);
         let volume = f32::from_bits(shared.volume.load(Ordering::Relaxed));
         let norm_gain = f32::from_bits(shared.track_gain.load(Ordering::Relaxed));
@@ -143,7 +159,7 @@ impl Playback {
             frame_ctr: 0,
             fade: 0.0,
             fade_target: 1.0,
-            fade_step: 1.0 / (fade_in_secs.max(FADE_SECS) * rate),
+            fade_step: step,
             gain: volume,
             gain_alpha: 1.0 - (-1.0 / (VOLUME_SECS * rate)).exp(),
             volume_target: volume,
@@ -169,7 +185,7 @@ impl Playback {
         self.out_idx = self.cur.channels;
         self.frame_ctr = 0;
         self.fade = 0.0;
-        self.fade_step = 1.0 / (FADE_SECS * self.cur.rate.max(1) as f32);
+        self.fade_step = fade_step(self.shared.fade_secs(), self.cur.rate.max(1) as f32);
     }
 
     fn publish_position(&self) {
@@ -189,8 +205,8 @@ impl Playback {
         self.norm_target = f32::from_bits(self.shared.track_gain.load(Ordering::Relaxed));
         if self.ctl.stop.load(Ordering::Acquire) {
             self.stopping = true;
-            let seconds = f32::from_bits(self.ctl.stop_fade_secs.load(Ordering::Acquire)).max(FADE_SECS);
-            self.fade_step = 1.0 / (seconds * self.cur.rate.max(1) as f32);
+            let seconds = f32::from_bits(self.ctl.stop_fade_secs.load(Ordering::Acquire));
+            self.fade_step = fade_step(seconds, self.cur.rate.max(1) as f32);
         }
         if !self.stopping {
             let request = self.shared.seek_us.swap(NO_SEEK, Ordering::AcqRel);
@@ -199,7 +215,11 @@ impl Playback {
             }
         }
         let paused = self.shared.paused.load(Ordering::Relaxed);
-        self.fade_target = if self.stopping || paused || self.pending_seek.is_some() || self.buffering { 0.0 } else { 1.0 };
+        let target = if self.stopping || paused || self.pending_seek.is_some() || self.buffering { 0.0 } else { 1.0 };
+        if !self.stopping && target != self.fade_target {
+            self.fade_step = fade_step(self.shared.fade_secs(), self.cur.rate.max(1) as f32);
+        }
+        self.fade_target = target;
     }
 
     fn do_seek(&mut self, us: u64) {
@@ -321,7 +341,7 @@ impl Playback {
                 match self.cur.poll_ready() {
                     FrameRead::Ready => {
                         self.buffering = false;
-                        self.fade_step = 1.0 / (FADE_SECS * self.cur.rate.max(1) as f32);
+                        self.fade_step = fade_step(self.shared.fade_secs(), self.cur.rate.max(1) as f32);
                         let paused = self.shared.paused.load(Ordering::Relaxed);
                         self.fade_target = if self.stopping || paused || self.pending_seek.is_some() { 0.0 } else { 1.0 };
                     }

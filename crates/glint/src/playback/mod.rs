@@ -82,6 +82,7 @@ impl State {
                     engine.set_volume(taper(s.player.volume));
                     engine.set_eq(&s.player.eq);
                     engine.set_crossfade(s.settings.crossfade_secs);
+                    engine.set_fade_ms(s.settings.fade_ms);
                     if let Some(t) = s.current() {
                         engine.set_track_gain(s.track_norm_gain(t));
                     }

@@ -1,4 +1,4 @@
-use rune::{Cursor, Drag, El, Tx, col, el, icon, row};
+use rune::{Align, Cursor, Drag, El, Tx, col, el, icon, row};
 use ym_audio::{BANDS, MAX_GAIN_DB};
 
 use super::{ROW_PAD, figure, group, is_desktop_ui, item, item_below, item_responsive, segmented, toggle};
@@ -17,6 +17,8 @@ const EQ_H: f32 = 122.0;
 const EQ_PAD: f32 = 10.0;
 const EQ_W: f32 = 34.0;
 const HZ_LABELS: [&str; BANDS] = ["31.5", "63", "125", "250", "500", "1k", "2k", "4k", "8k", "16k"];
+const FADE_MAX_MS: u32 = 1000;
+const FADE_STEP_MS: u32 = 10;
 
 pub(super) fn sound(s: &State, k: &rune_kit::Kit) -> Vec<El> {
     let lang = s.lang;
@@ -47,6 +49,7 @@ pub(super) fn sound(s: &State, k: &rune_kit::Kit) -> Vec<El> {
     }
     audio_rows.push(item(S::NormalizeVolume.get(lang), Some(S::NormalizeVolumeNote.get(lang)), norm));
     audio_rows.push(item_responsive(S::Crossfade.get(lang), None, crossfade));
+    audio_rows.push(fade_row(s));
 
     let censor = toggle(k, s.settings.fkcensor, S::FckCensor.get(lang), |s| s.set_fkcensor(!s.settings.fkcensor));
     let launch = toggle(k, s.settings.play_on_launch, S::PlayOnLaunch.get(lang), |s| {
@@ -102,6 +105,21 @@ fn home_player_group(s: &State, k: &rune_kit::Kit) -> El {
         ));
     }
     group("set-home-player", Some(if ru { "Главная и Моя волна" } else { "Home & My Wave" }), rows, None)
+}
+
+fn fade_row(s: &State) -> El {
+    let lang = s.lang;
+    let value = s.settings.fade_ms.clamp(0, FADE_MAX_MS);
+    let frac = value as f32 / FADE_MAX_MS as f32;
+    let readout = if value == 0 { S::FadeOff.get(lang).to_owned() } else { format!("{value} {}", S::FadeMs.get(lang)) };
+    // Fixed readout width keeps the slider track still as the label switches between Off, 50 ms and 1000 ms.
+    let readout = figure(readout).w(60.0).align(Align::End);
+    let control = row().gap(10.0).items_center().child(readout).child(level_w("set-fade-ms", frac, 110.0, |s, f| {
+        let steps = (f * FADE_MAX_MS as f32 / FADE_STEP_MS as f32).round() as u32;
+        s.settings.fade_ms = (steps * FADE_STEP_MS).min(FADE_MAX_MS);
+        s.mark_settings_dirty();
+    }));
+    item_responsive(S::FadeTitle.get(lang), Some(S::FadeNote.get(lang)), control)
 }
 
 pub(super) fn player(s: &State, k: &rune_kit::Kit) -> Vec<El> {

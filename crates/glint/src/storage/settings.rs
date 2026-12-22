@@ -184,6 +184,9 @@ pub struct Settings {
     pub eq_enabled: bool,
     pub eq_preamp: f32,
     pub eq_gains: [f32; 10],
+    /// Fade duration in milliseconds for play, pause, seek and stop (`0..=1000`).
+    #[serde(default = "default_fade_ms")]
+    pub fade_ms: u32,
     pub wave: String,
     pub wave_tunes: std::collections::BTreeMap<String, WaveTune>,
     pub wave_look: WaveLook,
@@ -235,6 +238,10 @@ pub struct PinnedSetting {
     pub cover: Option<String>,
 }
 
+fn default_fade_ms() -> u32 {
+    200
+}
+
 impl Default for Settings {
     fn default() -> Self {
         Settings {
@@ -250,6 +257,7 @@ impl Default for Settings {
             eq_enabled: false,
             eq_preamp: 0.0,
             eq_gains: [0.0; 10],
+            fade_ms: default_fade_ms(),
             wave: "onyourwave".into(),
             wave_tunes: std::collections::BTreeMap::new(),
             wave_look: WaveLook::default(),
@@ -296,6 +304,7 @@ impl Default for Settings {
 impl Settings {
     pub fn sanitized(mut self) -> Settings {
         self.accent = self.accent.min(crate::theme::ACCENTS.len() - 1);
+        self.fade_ms = self.fade_ms.min(1000);
         self.butterfly_count = self.butterfly_count.clamp(1, 10);
         self.crossfade_secs = self.crossfade_secs.min(12);
         if self.output_device.as_deref().is_some_and(|d| d.trim().is_empty()) {

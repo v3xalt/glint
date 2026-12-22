@@ -193,6 +193,12 @@ impl Engine {
         self.shared.eq.set(settings);
     }
 
+    /// Fade duration for play, pause, seek and stop, in milliseconds (`0` is instant, clamped to `0..=1000`).
+    pub fn set_fade_ms(&self, ms: u32) {
+        let secs = ms.min(1000) as f32 / 1000.0;
+        self.shared.fade_secs.store(secs.to_bits(), Ordering::Relaxed);
+    }
+
     pub fn eq(&self) -> EqSettings {
         self.shared.eq.get()
     }
@@ -309,6 +315,7 @@ fn open_sink(device_name: Option<&str>, callback: impl FnMut(rodio::CpalError) +
 
 fn start_playback(sink: &MixerDeviceSink, wake: &Arc<dyn Fn() + Send + Sync>, shared: &Arc<Shared>, live: &mut Option<Live>, track: Track, start: Duration, play: bool) {
     let old = live.take();
+    let fade_in = if old.is_some() { SWITCH_FADE_SECS } else { shared.fade_secs() };
     if !cfg!(target_os = "android") {
         shared.paused.store(!play, Ordering::Relaxed);
     }
@@ -317,7 +324,7 @@ fn start_playback(sink: &MixerDeviceSink, wake: &Arc<dyn Fn() + Send + Sync>, sh
     shared.token.store(track.token, Ordering::Release);
     shared.dur_us.store(track.duration.map_or(0, |d| d.as_micros() as u64), Ordering::Relaxed);
     let (token, ctl) = (track.token, Arc::new(SourceCtl::new(wake.clone())));
-    let playback = Playback::new(track, ctl.clone(), shared.clone(), start, SWITCH_FADE_SECS);
+    let playback = Playback::new(track, ctl.clone(), shared.clone(), start, fade_in);
     #[cfg(target_os = "android")]
     let route = android::attach(sink, Box::new(playback));
     #[cfg(not(target_os = "android"))]
@@ -429,7 +436,7 @@ fn run(
                     Err(_) if check.is_cancelled() => {}
                     Err(e) => {
                         if let Some(old) = live.take() {
-                            old.ctl.stop_with_fade(0.012);
+                            old.ctl.stop_with_fade(shared.fade_secs());
                         }
                         shared.token.store(0, Ordering::Release);
                         shared.pos_us.store(0, Ordering::Relaxed);
@@ -458,7 +465,7 @@ fn run(
             }
             Cmd::Stop => {
                 if let Some(old) = live.take() {
-                    old.ctl.stop_with_fade(0.012);
+                    old.ctl.stop_with_fade(shared.fade_secs());
                 }
                 shared.token.store(0, Ordering::Release);
                 shared.pos_us.store(0, Ordering::Relaxed);
@@ -510,8 +517,10 @@ fn run(
     }
 
     if let Some(l) = live {
-        l.ctl.stop_with_fade(0.012);
-        thread::sleep(Duration::from_millis(40));
+        let fade = shared.fade_secs();
+        l.ctl.stop_with_fade(fade);
+        // Let the fade-out play so the stream does not end on a click.
+        thread::sleep(Duration::from_secs_f32(fade) + Duration::from_millis(28));
     }
     drop(output);
 }

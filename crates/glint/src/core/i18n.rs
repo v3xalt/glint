@@ -458,6 +458,10 @@ strings! {
     WordLyrics => "Word-by-word highlight", "Подсветка по словам";
     FckCensor => "Uncensored originals", "Оригиналы без цензуры";
     PlayOnLaunch => "Autoplay on launch", "Автовоспроизведение";
+    FadeTitle => "Fade in/out", "Плавное затухание";
+    FadeNote => "Smooths play, pause and stop transitions", "Смягчает старт, паузу и остановку трека";
+    FadeOff => "Off", "Выкл";
+    FadeMs => "ms", "мс";
     FckCensorNote => "Replaces censored tracks with originals when available", "Подставляет оригиналы вместо цензурных версий";
     FkCensorNoCredits => "This track comes from FckCensor, so Yandex Music has no credits for it. Only the artist, album and length are shown.", "Этот трек загружен из FckCensor, поэтому в Яндекс Музыке нет его карточки. Показаны только исполнитель, альбом и длительность.";
     SetHistory => "History", "История";

@@ -74,7 +74,14 @@ impl State {
     }
 
     pub fn mark_settings_dirty(&mut self) {
+        self.apply_fade();
         self.settings_dirty_at = Some(self.now);
+    }
+
+    fn apply_fade(&self) {
+        if let Some(e) = &self.player.engine {
+            e.set_fade_ms(self.settings.fade_ms);
+        }
     }
 
     fn sync_settings_fields(&mut self) {
@@ -87,6 +94,7 @@ impl State {
         self.settings.eq_gains = self.player.eq.gains_db;
         self.settings.wave = self.wave_choice.clone();
         self.settings.pinned = self.pinned_items.iter().map(PinnedItem::setting).collect();
+        self.apply_fade();
     }
 
     pub fn save_settings_now(&mut self) {
