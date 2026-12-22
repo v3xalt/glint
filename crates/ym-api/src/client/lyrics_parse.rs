@@ -170,6 +170,45 @@ pub(super) fn parse_spicy_payload(val: &Value) -> Option<Lyrics> {
     (!out.is_empty()).then_some(out)
 }
 
+/// Musixmatch answers with a decoy `"NOKIA"` track/lyrics payload when the token is rejected.
+pub(super) const MXM_NOKIA_DECOY: &str = "NOKIA";
+
+pub(super) fn musixmatch_is_decoy(raw: &[u8]) -> bool {
+    raw.windows(MXM_NOKIA_DECOY.len()).any(|w| w == MXM_NOKIA_DECOY.as_bytes())
+}
+
+/// Picks the best `track.search` candidate whose title, artist and duration match the target.
+/// Returns the Musixmatch track id and whether the track is flagged instrumental.
+pub(super) fn pick_musixmatch_track(val: &Value, target: &TrackNorm) -> Option<(String, bool)> {
+    let list = val.pointer("/message/body/track_list").and_then(Value::as_array)?;
+    let mut best: Option<(f64, String, bool)> = None;
+    for item in list {
+        let Some(tr) = item.get("track") else { continue };
+        let Some(id) = tr.get("track_id").and_then(Value::as_i64).filter(|&id| id > 0) else { continue };
+        let m_title = tr.get("track_name").and_then(Value::as_str).unwrap_or("");
+        let m_artist = tr.get("artist_name").and_then(Value::as_str).unwrap_or("");
+        if !target.matches_title(m_title) || !target.matches_artist(m_artist) {
+            continue;
+        }
+        let dur = tr.get("track_length").and_then(Value::as_f64).filter(|&d| d > 0.0);
+        let gap = match (dur, target.duration_secs) {
+            (Some(theirs), Some(ours)) => {
+                let g = (theirs - ours).abs();
+                if g > 6.5 {
+                    continue;
+                }
+                g
+            }
+            _ => 0.0,
+        };
+        if best.as_ref().is_none_or(|(g, _, _)| gap < *g) {
+            let instrumental = tr.get("instrumental").and_then(Value::as_i64) == Some(1);
+            best = Some((gap, id.to_string(), instrumental));
+        }
+    }
+    best.map(|(_, id, instrumental)| (id, instrumental))
+}
+
 #[derive(Deserialize)]
 struct MxmRichLine {
     ts: f64,

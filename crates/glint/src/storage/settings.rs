@@ -169,6 +169,28 @@ impl BackdropLook {
     }
 }
 
+/// One lyrics source in the user's priority list: whether it may be asked, and where it stands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LyricsProviderPref {
+    pub provider: ym_api::LyricsProvider,
+    pub enabled: bool,
+}
+
+impl Default for LyricsProviderPref {
+    fn default() -> Self {
+        Self { provider: ym_api::LyricsProvider::default(), enabled: true }
+    }
+}
+
+fn default_lyrics_providers() -> Vec<LyricsProviderPref> {
+    ym_api::LyricsProvider::DEFAULT_ORDER.iter().map(|&provider| LyricsProviderPref { provider, enabled: true }).collect()
+}
+
+fn default_prefer_word_synced() -> bool {
+    true
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -201,6 +223,9 @@ pub struct Settings {
     pub butterflies: bool,
     pub butterfly_count: u8,
     pub word_lyrics: bool,
+    #[serde(default = "default_prefer_word_synced")]
+    pub prefer_word_synced: bool,
+    pub lyrics_providers: Vec<LyricsProviderPref>,
     pub fkcensor: bool,
     pub play_on_launch: bool,
     pub search_history: Vec<String>,
@@ -272,6 +297,8 @@ impl Default for Settings {
             butterflies: false,
             butterfly_count: 3,
             word_lyrics: true,
+            prefer_word_synced: true,
+            lyrics_providers: default_lyrics_providers(),
             fkcensor: true,
             play_on_launch: false,
             search_history: Vec::new(),
@@ -324,6 +351,7 @@ impl Settings {
             *q = q.trim().chars().take(120).collect();
         }
         self.search_history.truncate(crate::app::SEARCH_HISTORY);
+        self.lyrics_providers = sanitize_lyrics_providers(self.lyrics_providers);
         self.stage = self.stage.sanitized();
         self.backdrop = self.backdrop.sanitized();
         self.lyric_look = self.lyric_look.sanitized();
@@ -338,6 +366,31 @@ impl Settings {
         });
         self
     }
+
+    /// The lyrics sources to ask, in priority order. lrc.red stays out while word lyrics are off,
+    /// which is the setting it had before the list existed.
+    pub fn lyrics_provider_order(&self) -> Vec<ym_api::LyricsProvider> {
+        self.lyrics_providers.iter().filter(|p| p.enabled).map(|p| p.provider).filter(|p| *p != ym_api::LyricsProvider::LrcRed || self.word_lyrics).collect()
+    }
+}
+
+fn sanitize_lyrics_providers(list: Vec<LyricsProviderPref>) -> Vec<LyricsProviderPref> {
+    let mut out: Vec<LyricsProviderPref> = Vec::with_capacity(ym_api::LyricsProvider::DEFAULT_ORDER.len());
+    for pref in list {
+        if pref.provider == ym_api::LyricsProvider::Unknown || out.iter().any(|p| p.provider == pref.provider) {
+            continue;
+        }
+        out.push(pref);
+    }
+    // Sources the saved list does not name are appended so an old, empty or damaged list can
+    // never leave a source unreachable, and the list is capped to the known sources.
+    for provider in ym_api::LyricsProvider::DEFAULT_ORDER {
+        if !out.iter().any(|p| p.provider == provider) {
+            out.push(LyricsProviderPref { provider, enabled: true });
+        }
+    }
+    out.truncate(ym_api::LyricsProvider::DEFAULT_ORDER.len());
+    out
 }
 
 const WAVE_DIVERSITY: [&str; 4] = ["default", "favorite", "discover", "popular"];

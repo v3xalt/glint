@@ -14,7 +14,7 @@ use reqwest::header::{ACCEPT_LANGUAGE, AUTHORIZATION, HeaderValue, USER_AGENT};
 use reqwest::{Method, RequestBuilder};
 use serde_json::Value;
 
-use crate::lrc::Lyrics;
+use crate::lrc::{Lyrics, LyricsProvider};
 use crate::lrcred;
 use crate::{Error, Result, cover};
 
@@ -45,6 +45,10 @@ pub(super) struct Inner {
     pub(super) spicy_key: RwLock<Option<String>>,
     pub(super) mxm_token: Mutex<Option<(String, std::time::Instant)>>,
     pub(super) blocked_until: Mutex<HashMap<&'static str, std::time::Instant>>,
+    /// Which lyrics sources to ask, in priority order. Empty means none.
+    pub(super) lyrics_providers: RwLock<Vec<LyricsProvider>>,
+    /// Prefer word-synced lyrics from any source over an earlier line-synced or plain result.
+    pub(super) prefer_word_synced: RwLock<bool>,
 }
 
 #[derive(Clone)]
@@ -90,6 +94,8 @@ impl Client {
                 spicy_key: RwLock::new(spicy_key),
                 mxm_token: Mutex::new(None),
                 blocked_until: Mutex::new(HashMap::new()),
+                lyrics_providers: RwLock::new(LyricsProvider::DEFAULT_ORDER.to_vec()),
+                prefer_word_synced: RwLock::new(true),
             }),
         })
     }
@@ -119,6 +125,27 @@ impl Client {
 
     pub fn lrcred_enabled(&self) -> bool {
         self.inner.lrcred_ua.read().unwrap_or_else(PoisonError::into_inner).is_some()
+    }
+
+    /// Sets which lyrics sources to ask and in what order. The first one that has lyrics of the
+    /// best available quality wins; sources missing from the list are not asked.
+    pub fn set_lyrics_providers(&self, providers: Vec<LyricsProvider>) {
+        *self.inner.lyrics_providers.write().unwrap_or_else(PoisonError::into_inner) = providers;
+    }
+
+    /// The lyrics sources that will be asked, in priority order.
+    pub fn lyrics_providers(&self) -> Vec<LyricsProvider> {
+        self.inner.lyrics_providers.read().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    /// Prefer word-synced lyrics from any source over an earlier line-synced or plain result.
+    /// When off, the sources are asked strictly in configured order and the first hit wins.
+    pub fn set_prefer_word_synced(&self, on: bool) {
+        *self.inner.prefer_word_synced.write().unwrap_or_else(PoisonError::into_inner) = on;
+    }
+
+    pub fn prefer_word_synced(&self) -> bool {
+        *self.inner.prefer_word_synced.read().unwrap_or_else(PoisonError::into_inner)
     }
 
     pub(super) fn auth_header(&self) -> Option<HeaderValue> {

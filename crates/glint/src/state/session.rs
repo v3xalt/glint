@@ -16,6 +16,8 @@ impl State {
         client.set_token(Some(token.clone()));
         client.set_language(self.lang.code());
         client.set_lrcred_contact(self.settings.word_lyrics.then_some(APP_URL));
+        client.set_lyrics_providers(self.settings.lyrics_provider_order());
+        client.set_prefer_word_synced(self.settings.prefer_word_synced);
         self.lrc_usable = self.settings.word_lyrics;
         self.login.busy = true;
         self.login.error = None;
@@ -68,6 +70,8 @@ impl State {
         client.set_token(Some(token));
         client.set_language(self.lang.code());
         client.set_lrcred_contact(self.settings.word_lyrics.then_some(APP_URL));
+        client.set_lyrics_providers(self.settings.lyrics_provider_order());
+        client.set_prefer_word_synced(self.settings.prefer_word_synced);
         self.lrc_usable = self.settings.word_lyrics;
         self.login.error = None;
         let fkcensor_client = client.clone();
