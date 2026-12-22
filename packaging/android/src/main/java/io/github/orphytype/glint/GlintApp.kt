@@ -15,6 +15,7 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import android.provider.Settings
+import android.util.Log
 import java.io.File
 import java.io.FileInputStream
 
@@ -138,10 +139,16 @@ class GlintApp : Application() {
         syncMediaService(startIfStopped = false)
     }
 
-    fun mediaUpdateState(playing: Boolean, positionMs: Long, canNext: Boolean) {
+    fun mediaUpdateState(playing: Boolean, positionMs: Long, canNext: Boolean, liked: Boolean, disliked: Boolean, repeat: Int) {
         GlintMediaService.cachedPlaying = playing
         GlintMediaService.cachedPositionMs = positionMs.coerceAtLeast(0L)
         GlintMediaService.cachedCanNext = canNext
+        GlintMediaService.cachedLiked = liked
+        GlintMediaService.cachedDisliked = disliked
+        GlintMediaService.cachedRepeat = repeat.coerceIn(
+            GlintMediaService.REPEAT_OFF,
+            GlintMediaService.REPEAT_ONE
+        )
         syncMediaService(startIfStopped = playing && GlintMediaService.cachedTitle.isNotEmpty())
     }
 
@@ -153,6 +160,9 @@ class GlintApp : Application() {
         GlintMediaService.cachedCover = null
         GlintMediaService.cachedPlaying = false
         GlintMediaService.cachedPositionMs = 0L
+        GlintMediaService.cachedLiked = false
+        GlintMediaService.cachedDisliked = false
+        GlintMediaService.cachedRepeat = GlintMediaService.REPEAT_OFF
         mainHandler.post {
             GlintMediaService.instance?.stopMedia()
         }
@@ -171,7 +181,8 @@ class GlintApp : Application() {
                     } else {
                         startService(intent)
                     }
-                } catch (_: Throwable) {
+                } catch (e: Throwable) {
+                    Log.w("GlintMedia", "failed to start media service", e)
                 }
             }
         }

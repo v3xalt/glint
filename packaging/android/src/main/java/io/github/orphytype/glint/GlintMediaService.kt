@@ -21,8 +21,10 @@ import android.media.MediaMetadata
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
 import android.os.Build
+import android.os.Bundle
 import android.os.IBinder
 import android.os.SystemClock
+import android.util.Log
 
 /**
  * Foreground playback service exposing Glint to Android's system media controls
@@ -55,11 +57,11 @@ class GlintMediaService : Service() {
                 initial = false
                 return
             }
-            if (devices.any { it.isSink }) nativeOnCommand(CMD_REFRESH_OUTPUT, 0L)
+            if (devices.any { it.isSink }) sendCommand(CMD_REFRESH_OUTPUT, 0L)
         }
 
         override fun onAudioDevicesRemoved(devices: Array<out AudioDeviceInfo>) {
-            if (devices.any { it.isSink }) nativeOnCommand(CMD_REFRESH_OUTPUT, 0L)
+            if (devices.any { it.isSink }) sendCommand(CMD_REFRESH_OUTPUT, 0L)
         }
     }
 
@@ -85,11 +87,19 @@ class GlintMediaService : Service() {
         return hasFocus
     }
 
+    private fun sendCommand(code: Int, arg: Long = 0L) {
+        try {
+            nativeOnCommand(code, arg)
+        } catch (e: Throwable) {
+            Log.w("GlintMedia", "nativeOnCommand($code) failed", e)
+        }
+    }
+
     private fun playPlayback() {
         if (!requestFocus()) return
         resumeOnGain = false
         cachedPlaying = true
-        nativeOnCommand(CMD_PLAY, 0L)
+        sendCommand(CMD_PLAY, 0L)
         applyCurrent()
     }
 
@@ -101,7 +111,7 @@ class GlintMediaService : Service() {
             abandonFocus()
         }
         cachedPlaying = false
-        nativeOnCommand(CMD_PAUSE, 0L)
+        sendCommand(CMD_PAUSE, 0L)
         applyCurrent()
     }
 
@@ -125,14 +135,22 @@ class GlintMediaService : Service() {
         session.setCallback(object : MediaSession.Callback() {
             override fun onPlay() = playPlayback()
             override fun onPause() = pausePlayback(false)
-            override fun onSkipToNext() = nativeOnCommand(CMD_NEXT, 0L)
-            override fun onSkipToPrevious() = nativeOnCommand(CMD_PREV, 0L)
+            override fun onSkipToNext() = sendCommand(CMD_NEXT, 0L)
+            override fun onSkipToPrevious() = sendCommand(CMD_PREV, 0L)
             override fun onStop() {
                 cachedPlaying = false
                 abandonFocus()
-                nativeOnCommand(CMD_STOP, 0L)
+                sendCommand(CMD_STOP, 0L)
             }
-            override fun onSeekTo(pos: Long) = nativeOnCommand(CMD_SEEK, pos.coerceAtLeast(0L))
+            override fun onSeekTo(pos: Long) = sendCommand(CMD_SEEK, pos.coerceAtLeast(0L))
+            override fun onCustomAction(action: String, extras: Bundle?) {
+                when (action) {
+                    ACTION_DISLIKE -> sendCommand(CMD_DISLIKE, 0L)
+                    ACTION_LIKE -> sendCommand(CMD_LIKE, 0L)
+                    ACTION_REPEAT -> sendCommand(CMD_REPEAT, 0L)
+                    else -> Log.w("GlintMedia", "unhandled custom action: $action")
+                }
+            }
         })
         session.isActive = true
         mediaSession = session
@@ -151,10 +169,13 @@ class GlintMediaService : Service() {
         when (intent?.action) {
             ACTION_PLAY -> playPlayback()
             ACTION_PAUSE -> pausePlayback(false)
-            ACTION_NEXT -> nativeOnCommand(CMD_NEXT, 0L)
-            ACTION_PREV -> nativeOnCommand(CMD_PREV, 0L)
+            ACTION_NEXT -> sendCommand(CMD_NEXT, 0L)
+            ACTION_PREV -> sendCommand(CMD_PREV, 0L)
+            ACTION_DISLIKE -> sendCommand(CMD_DISLIKE, 0L)
+            ACTION_LIKE -> sendCommand(CMD_LIKE, 0L)
+            ACTION_REPEAT -> sendCommand(CMD_REPEAT, 0L)
             ACTION_STOP -> {
-                nativeOnCommand(CMD_STOP, 0L)
+                sendCommand(CMD_STOP, 0L)
                 stopMedia()
                 return START_NOT_STICKY
             }
@@ -175,6 +196,14 @@ class GlintMediaService : Service() {
         mediaSession = null
         super.onDestroy()
     }
+
+    private fun likeIconRes(): Int = if (cachedLiked) R.drawable.ic_heart_filled else R.drawable.ic_heart_outline
+
+    private fun likeLabel(): String = if (cachedLiked) "Unlike" else "Like"
+
+    private fun dislikeIconRes(): Int = R.drawable.ic_media_dislike
+
+    private fun dislikeLabel(): String = if (cachedDisliked) "Undislike" else "Dislike"
 
     fun applyCurrent() {
         val session = mediaSession ?: return
@@ -208,8 +237,20 @@ class GlintMediaService : Service() {
             cachedPlaying -> PlaybackState.STATE_PLAYING
             else -> PlaybackState.STATE_PAUSED
         }
+        val dislikeAction = PlaybackState.CustomAction.Builder(
+            ACTION_DISLIKE,
+            dislikeLabel(),
+            dislikeIconRes()
+        ).build()
+        val likeAction = PlaybackState.CustomAction.Builder(
+            ACTION_LIKE,
+            likeLabel(),
+            likeIconRes()
+        ).build()
         val state = PlaybackState.Builder()
             .setActions(actions)
+            .addCustomAction(dislikeAction)
+            .addCustomAction(likeAction)
             .setState(
                 pbState,
                 cachedPositionMs,
@@ -237,7 +278,8 @@ class GlintMediaService : Service() {
                     .build()
             )
             stopForeground(STOP_FOREGROUND_REMOVE)
-        } catch (_: Throwable) {
+        } catch (e: Throwable) {
+            Log.w("GlintMedia", "stopMedia failed", e)
         }
         stopSelf()
     }
@@ -264,44 +306,56 @@ class GlintMediaService : Service() {
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
             )
         }
+        val dislikeAction = Notification.Action.Builder(
+            dislikeIconRes(),
+            dislikeLabel(),
+            actionIntent(ACTION_DISLIKE, 0)
+        ).build()
         val prevAction = Notification.Action.Builder(
-            android.R.drawable.ic_media_previous,
+            R.drawable.ic_media_prev,
             "Previous",
             actionIntent(ACTION_PREV, 1)
         ).build()
         val playPauseAction = if (isPlaying) {
             Notification.Action.Builder(
-                android.R.drawable.ic_media_pause,
+                R.drawable.ic_media_pause,
                 "Pause",
                 actionIntent(ACTION_PAUSE, 2)
             ).build()
         } else {
             Notification.Action.Builder(
-                android.R.drawable.ic_media_play,
+                R.drawable.ic_media_play,
                 "Play",
                 actionIntent(ACTION_PLAY, 2)
             ).build()
         }
         val nextAction = Notification.Action.Builder(
-            android.R.drawable.ic_media_next,
+            R.drawable.ic_media_next,
             "Next",
             actionIntent(ACTION_NEXT, 3)
         ).build()
+        val likeAction = Notification.Action.Builder(
+            likeIconRes(),
+            likeLabel(),
+            actionIntent(ACTION_LIKE, 4)
+        ).build()
 
-        val smallIcon = if (applicationInfo.icon != 0) applicationInfo.icon else android.R.drawable.ic_media_play
+        val smallIcon = R.drawable.ic_stat_glint
         val builder = Notification.Builder(this, CHANNEL_ID)
             .setContentTitle(title)
             .setContentText(artist)
             .setSmallIcon(smallIcon)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setOngoing(isPlaying)
+            .addAction(dislikeAction)
             .addAction(prevAction)
             .addAction(playPauseAction)
             .addAction(nextAction)
+            .addAction(likeAction)
             .setStyle(
                 Notification.MediaStyle()
                     .setMediaSession(session.sessionToken)
-                    .setShowActionsInCompactView(0, 1, 2)
+                    .setShowActionsInCompactView(1, 2, 3)
             )
         if (cover != null) {
             builder.setLargeIcon(cover)
@@ -320,11 +374,13 @@ class GlintMediaService : Service() {
             } else {
                 startForeground(NOTIFICATION_ID, notif)
             }
-        } catch (_: Throwable) {
+        } catch (e: Throwable) {
+            Log.w("GlintMedia", "startForeground failed", e)
             try {
                 val nm = getSystemService(NotificationManager::class.java)
                 nm?.notify(NOTIFICATION_ID, notif)
-            } catch (_: Throwable) {
+            } catch (fallbackError: Throwable) {
+                Log.w("GlintMedia", "notification fallback failed", fallbackError)
             }
         }
     }
@@ -349,6 +405,9 @@ class GlintMediaService : Service() {
         private const val ACTION_PAUSE = "io.github.orphytype.glint.ACTION_PAUSE"
         private const val ACTION_NEXT = "io.github.orphytype.glint.ACTION_NEXT"
         private const val ACTION_PREV = "io.github.orphytype.glint.ACTION_PREV"
+        private const val ACTION_DISLIKE = "io.github.orphytype.glint.ACTION_DISLIKE"
+        private const val ACTION_LIKE = "io.github.orphytype.glint.ACTION_LIKE"
+        private const val ACTION_REPEAT = "io.github.orphytype.glint.ACTION_REPEAT"
         private const val ACTION_STOP = "io.github.orphytype.glint.ACTION_STOP"
 
         private const val CMD_PLAY = 1
@@ -359,6 +418,13 @@ class GlintMediaService : Service() {
         private const val CMD_STOP = 6
         private const val CMD_SEEK = 7
         private const val CMD_REFRESH_OUTPUT = 8
+        private const val CMD_LIKE = 9
+        private const val CMD_REPEAT = 10
+        private const val CMD_DISLIKE = 11
+
+        const val REPEAT_OFF = 0
+        const val REPEAT_ALL = 1
+        const val REPEAT_ONE = 2
 
         @Volatile
         var instance: GlintMediaService? = null
@@ -388,11 +454,21 @@ class GlintMediaService : Service() {
         @Volatile
         var cachedCanNext: Boolean = true
 
+        @Volatile
+        var cachedLiked: Boolean = false
+
+        @Volatile
+        var cachedDisliked: Boolean = false
+
+        @Volatile
+        var cachedRepeat: Int = REPEAT_OFF
+
         fun decodeCover(png: ByteArray?): Bitmap? {
             if (png == null || png.isEmpty()) return null
             return try {
                 BitmapFactory.decodeByteArray(png, 0, png.size)
-            } catch (_: Throwable) {
+            } catch (e: Throwable) {
+                Log.w("GlintMedia", "cover decode failed", e)
                 null
             }
         }
