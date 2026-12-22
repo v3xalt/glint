@@ -18,6 +18,7 @@ const PAINT_PAGE: i16 = -1;
 pub fn view(s: &State, cx: &mut Cx<State>) -> El {
     s.sys_light.set(!cx.system_dark());
     th::set_light(s.is_light());
+    th::set_oled(s.settings.oled);
     cx.reduced_motion(s.settings.reduce_motion);
     cx.foreground(th::text());
     cx.caption_color(th::text2());

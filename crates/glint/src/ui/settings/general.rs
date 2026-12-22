@@ -156,11 +156,21 @@ pub(super) fn general(s: &State, k: &rune_kit::Kit) -> Vec<El> {
     let mobile = kit::is_mobile();
 
     let modes = [ThemeMode::Dark, ThemeMode::Light, ThemeMode::System];
-    let theme =
-        segmented(k, &[S::ThemeDark.get(lang), S::ThemeLight.get(lang), S::ThemeSystem.get(lang)], modes.iter().position(|m| *m == s.settings.theme).unwrap_or(0), move |s, i| {
-            s.settings.theme = modes[i];
+    let current = if s.settings.oled && s.settings.theme == ThemeMode::Dark { 3 } else { modes.iter().position(|m| *m == s.settings.theme).unwrap_or(0) };
+    let theme_names = [S::ThemeDark.get(lang), S::ThemeLight.get(lang), S::ThemeSystem.get(lang), S::ThemeOled.get(lang)];
+    let theme_ctrl = rune_kit::SegmentedControl::new(&theme_names, Some(current));
+    let theme_ctrl = if kit::is_mobile() { theme_ctrl.width(None) } else { theme_ctrl.fit() };
+    let theme = theme_ctrl
+        .on_pick(move |s: &mut State, i, _tx| {
+            s.settings.theme = match i {
+                0 | 3 => ThemeMode::Dark,
+                1 => ThemeMode::Light,
+                _ => ThemeMode::System,
+            };
+            s.settings.oled = i == 3;
             s.mark_settings_dirty();
-        });
+        })
+        .build(k);
     let langs = [Lang::En, Lang::Ru];
     let language = segmented(k, &["English", "Русский"], langs.iter().position(|l| *l == s.lang).unwrap_or(0), move |s, i| s.set_lang(langs[i]));
 

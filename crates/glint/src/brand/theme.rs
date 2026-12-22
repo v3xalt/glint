@@ -28,6 +28,8 @@ pub fn hex_to_f3(hex: u32) -> [f32; 3] {
 }
 
 static LIGHT: AtomicBool = AtomicBool::new(false);
+/// Pure black for OLED panels: the dark theme with true `#000000` page and chrome.
+static OLED: AtomicBool = AtomicBool::new(false);
 
 pub fn set_light(on: bool) {
     LIGHT.store(on, Ordering::Relaxed);
@@ -37,19 +39,43 @@ pub fn light() -> bool {
     LIGHT.load(Ordering::Relaxed)
 }
 
+pub fn set_oled(on: bool) {
+    OLED.store(on, Ordering::Relaxed);
+}
+
+/// OLED black applies only while the dark theme is showing.
+pub fn oled() -> bool {
+    OLED.load(Ordering::Relaxed) && !light()
+}
+
 const DARK_CHROME: u32 = 0x050507;
 const DARK_CANVAS: u32 = 0x0c0d11;
 const DARK_INK: u32 = 0xffffff;
+const OLED_BLACK: u32 = 0x000000;
+const OLED_SURFACE: u32 = 0x0a0a0c;
+const OLED_RAISED: u32 = 0x141416;
 const LIGHT_CHROME: u32 = 0xededf0;
 const LIGHT_CANVAS: u32 = 0xffffff;
 const LIGHT_INK: u32 = 0x161618;
 
 pub fn canvas() -> [f32; 3] {
-    hex_to_f3(if light() { LIGHT_CANVAS } else { DARK_CANVAS })
+    hex_to_f3(if light() {
+        LIGHT_CANVAS
+    } else if oled() {
+        OLED_BLACK
+    } else {
+        DARK_CANVAS
+    })
 }
 
 pub fn chrome_bg() -> Color {
-    rgb(if light() { LIGHT_CHROME } else { DARK_CHROME })
+    rgb(if light() {
+        LIGHT_CHROME
+    } else if oled() {
+        OLED_BLACK
+    } else {
+        DARK_CHROME
+    })
 }
 
 pub fn ink() -> [f32; 3] {
@@ -61,7 +87,13 @@ fn ink_hex() -> u32 {
 }
 
 pub fn bg() -> Color {
-    rgb(if light() { LIGHT_CANVAS } else { DARK_CANVAS })
+    rgb(if light() {
+        LIGHT_CANVAS
+    } else if oled() {
+        OLED_BLACK
+    } else {
+        DARK_CANVAS
+    })
 }
 
 pub fn text() -> Color {
@@ -80,7 +112,13 @@ pub fn hairline() -> Color {
     if light() { rgba(0x000000, 0.075) } else { rgba(0xffffff, 0.09) }
 }
 pub fn pop() -> Color {
-    rgb(if light() { 0xfafafc } else { 0x101114 })
+    rgb(if light() {
+        0xfafafc
+    } else if oled() {
+        OLED_SURFACE
+    } else {
+        0x101114
+    })
 }
 pub fn glass_fill() -> Color {
     if light() { rgba(0x000000, 0.055) } else { rgba(0xffffff, 0.07) }
@@ -99,7 +137,13 @@ pub fn glass_press() -> Color {
 }
 pub fn sheet_fill(alpha: f32) -> Color {
     let a = alpha.clamp(0.0, 1.0);
-    if light() { rgba(0xf7f7fa, 0.98 * a) } else { rgba(0x16171d, 0.98 * a) }
+    if light() {
+        rgba(0xf7f7fa, 0.98 * a)
+    } else if oled() {
+        rgba(0x0e0e10, 0.98 * a)
+    } else {
+        rgba(0x16171d, 0.98 * a)
+    }
 }
 pub fn sheet_border(alpha: f32) -> Color {
     let a = alpha.clamp(0.0, 1.0);
@@ -107,7 +151,13 @@ pub fn sheet_border(alpha: f32) -> Color {
 }
 pub fn menu_fill(alpha: f32) -> Color {
     let a = alpha.clamp(0.0, 1.0);
-    if light() { rgba(0xf8f8fb, 0.84 * a) } else { rgba(0x111216, 0.74 * a) }
+    if light() {
+        rgba(0xf8f8fb, 0.84 * a)
+    } else if oled() {
+        rgba(0x0c0c0e, 0.88 * a)
+    } else {
+        rgba(0x111216, 0.74 * a)
+    }
 }
 pub fn menu_border(alpha: f32) -> Color {
     let a = alpha.clamp(0.0, 1.0);
@@ -117,17 +167,35 @@ pub fn block_fill() -> Color {
     if light() { rgba(0x000000, 0.035) } else { rgba(0xffffff, 0.045) }
 }
 pub fn block_raised() -> Color {
-    if light() { rgba(0x000000, 0.065) } else { rgba(0xffffff, 0.095) }
+    if light() {
+        rgba(0x000000, 0.065)
+    } else if oled() {
+        rgba(0xffffff, 0.075)
+    } else {
+        rgba(0xffffff, 0.095)
+    }
 }
 pub fn block_sep() -> Color {
     if light() { rgba(0x000000, 0.065) } else { rgba(0xffffff, 0.075) }
 }
 pub fn chip_fill(alpha: f32) -> Color {
     let a = alpha.clamp(0.0, 1.0);
-    if light() { rgba(0xffffff, 0.78 * a) } else { rgba(0x0c0d11, 0.66 * a) }
+    if light() {
+        rgba(0xffffff, 0.78 * a)
+    } else if oled() {
+        rgba(0x101012, 0.78 * a)
+    } else {
+        rgba(0x0c0d11, 0.66 * a)
+    }
 }
 pub fn chip_hover() -> Color {
-    if light() { rgba(0xffffff, 0.92) } else { rgba(0x181a22, 0.78) }
+    if light() {
+        rgba(0xffffff, 0.92)
+    } else if oled() {
+        rgba(OLED_RAISED, 0.88)
+    } else {
+        rgba(0x181a22, 0.78)
+    }
 }
 pub fn chip_border(alpha: f32) -> Color {
     let a = alpha.clamp(0.0, 1.0);

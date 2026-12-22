@@ -455,6 +455,7 @@ fn entries(s: &State) -> Vec<Entry> {
         at(SetTab::General, S::HolidayMode, "set-holiday"),
         at(SetTab::General, S::WinterFx, "set-holiday"),
         set(SetTab::General, S::Theme, Some(S::SetAppearance)),
+        Entry { tab: SetTab::General, name: S::ThemeOled, also: Some(S::SetAppearance), key: Some(item_key(S::Theme.get(lang))) },
         set(SetTab::General, S::Language, Some(S::SetAppearance)),
         set(SetTab::General, S::Butterflies, Some(S::SetAppearance)),
         set(SetTab::General, S::ReduceMotion, Some(S::SetAppearance)),
