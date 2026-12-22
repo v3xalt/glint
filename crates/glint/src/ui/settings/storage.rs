@@ -11,7 +11,16 @@ use crate::ui::{
 
 const TOTAL: rune::TextStyle = rune::TextStyle::new(26.0, 620.0).family(th::SANS).tracking(-0.5).lh(32.0).features("'tnum' 1");
 const STORE_HUES: [u32; 3] = [0x5e5ce6, 0x30b158, 0xff9f0a];
+const CACHE_LIMITS_MB: [u64; 5] = [0, 512, 1024, 2048, 4096];
 const REPO: &str = "https://github.com/orphytype/glint";
+
+fn limit_label(mb: u64, lang: Lang) -> String {
+    if mb == 0 {
+        return S::CacheLimitUnlimited.get(lang).to_owned();
+    }
+    let ru = lang == Lang::Ru;
+    if mb >= 1024 && mb.is_multiple_of(1024) { format!("{}\u{a0}{}", mb / 1024, if ru { "ГБ" } else { "GB" }) } else { format!("{mb}\u{a0}{}", if ru { "МБ" } else { "MB" }) }
+}
 
 fn size(bytes: u64, lang: Lang) -> String {
     const KB: f64 = 1024.0;
@@ -42,7 +51,7 @@ fn delete_content(s: &mut State) {
     s.disk_usage_busy.set(false);
 }
 
-pub(super) fn storage(s: &State) -> Vec<El> {
+pub(super) fn storage(s: &State, _k: &rune_kit::Kit) -> Vec<El> {
     let lang = s.lang;
     let (images, audio, metadata) = {
         let (images, audio, metadata, at) = s.disk_usage.get();
@@ -143,6 +152,44 @@ pub(super) fn storage(s: &State) -> Vec<El> {
         }
         out.push(group("set-cache-dir", None, vec![item_responsive(S::CacheFolder.get(lang), Some(&cur_path), ctls)], None));
     }
+    let limit = s.settings.audio_cache_limit_mb;
+    let mut limits = CACHE_LIMITS_MB.to_vec();
+    if !limits.contains(&limit) {
+        limits.push(limit);
+    }
+    let accent = s.pal().accent;
+    let mut limit_list = col().key("cache-limit-list").w_full().gap(4.0);
+    for mb in limits {
+        let selected = mb == limit;
+        let text_label = limit_label(mb, lang);
+        let row_bg = if selected { veil(0.08) } else { veil(0.0) };
+        let text_col = if selected { th::text() } else { th::text2() };
+        let option = row()
+            .key(format!("cache-limit-{mb}"))
+            .role("radio")
+            .label(&text_label)
+            .checked(selected)
+            .w_full()
+            .min_h(if crate::ui::design::is_touch() { 40.0 } else { 32.0 })
+            .px(10.0)
+            .radius(8.0)
+            .items_center()
+            .justify_between()
+            .fill(row_bg)
+            .hov(veil(0.06))
+            .press(veil(0.09))
+            .cursor(Cursor::Pointer)
+            .on_press(move |s: &mut State| {
+                if mb != s.settings.audio_cache_limit_mb {
+                    s.settings.audio_cache_limit_mb = mb;
+                    s.mark_settings_dirty();
+                }
+            })
+            .child(label(text_label, if selected { th::BODY_M } else { th::BODY }, text_col))
+            .children(selected.then(|| rune::icon(&icons::CHECK, 14.0).color(accent)));
+        limit_list = limit_list.child(option);
+    }
+    out.push(group("set-cache", (!kit::is_mobile()).then(|| S::Storage.get(lang)), vec![item_below(S::CacheLimit.get(lang), Some(S::CacheLimitNote.get(lang)), limit_list)], None));
     out.push(super::general::history(s));
     out
 }

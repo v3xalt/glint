@@ -510,6 +510,9 @@ strings! {
     DeleteContent => "Clear", "Очистить";
     ContentDeleted => "Cache and downloads cleared", "Кэш и загрузки очищены";
     StorageUsed => "Used on disk", "Занято на диске";
+    CacheLimit => "Audio cache limit", "Лимит кэша аудио";
+    CacheLimitNote => "Downloaded offline tracks are never removed", "Скачанные для офлайна треки не удаляются";
+    CacheLimitUnlimited => "Unlimited", "Без лимита";
     Version => "Version", "Версия";
     UpdateIdleNote => "Check for updates", "Проверить обновления";
     SetKeys => "Shortcuts", "Сочетания клавиш";

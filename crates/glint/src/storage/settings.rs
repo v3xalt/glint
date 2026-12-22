@@ -251,6 +251,9 @@ pub struct Settings {
     pub snow_density: SnowDensity,
     pub new_year_greeted: u16,
     pub new_year_upcoming_greeted: u16,
+    /// Rolling cache limit in MiB. `0` keeps every cached file.
+    #[serde(default)]
+    pub audio_cache_limit_mb: u64,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Default)]
@@ -324,6 +327,7 @@ impl Default for Settings {
             snow_density: SnowDensity::Normal,
             new_year_greeted: 0,
             new_year_upcoming_greeted: 0,
+            audio_cache_limit_mb: 0,
         }
     }
 }
